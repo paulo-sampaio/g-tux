@@ -170,10 +170,12 @@ type ProfileDescription struct {
 
 // ProfileLayout defines byte offsets and button names for a profile format.
 type ProfileLayout struct {
-	FormatID      byte
-	ButtonNames   []string
-	PrimaryOffset int
-	GShiftOffset  int
+	FormatID         byte
+	ButtonNames      []string
+	PrimaryOffset    int
+	GShiftOffset     int
+	DimTimeoutOffset int
+	OffTimeoutOffset int
 }
 
 // ParseDescription parses the 16-byte response from 0x8100 fn 0.
@@ -220,11 +222,32 @@ func LayoutForFormat(formatID byte, names []string) ProfileLayout {
 	}
 	switch formatID {
 	case 1:
-		return ProfileLayout{FormatID: 1, ButtonNames: names, PrimaryOffset: 0x18, GShiftOffset: 0x58}
+		return ProfileLayout{
+			FormatID:         1,
+			ButtonNames:      names,
+			PrimaryOffset:    0x18,
+			GShiftOffset:     0x58,
+			DimTimeoutOffset: -1,
+			OffTimeoutOffset: -1,
+		}
 	case 2, 3, 4:
-		return ProfileLayout{FormatID: formatID, ButtonNames: names, PrimaryOffset: 0x20, GShiftOffset: 0x60}
+		return ProfileLayout{
+			FormatID:         formatID,
+			ButtonNames:      names,
+			PrimaryOffset:    0x20,
+			GShiftOffset:     0x60,
+			DimTimeoutOffset: 0x1C,
+			OffTimeoutOffset: 0x1E,
+		}
 	default:
-		return ProfileLayout{FormatID: formatID, ButtonNames: names, PrimaryOffset: 0x20, GShiftOffset: 0x50}
+		return ProfileLayout{
+			FormatID:         formatID,
+			ButtonNames:      names,
+			PrimaryOffset:    0x20,
+			GShiftOffset:     0x50,
+			DimTimeoutOffset: 0x1C,
+			OffTimeoutOffset: 0x1E,
+		}
 	}
 }
 
@@ -474,14 +497,21 @@ func ParseProfileSectorWithLayout(raw []byte, slot int, layout ProfileLayout) (O
 		buttons[name] = DecodeBinding(raw[pOff : pOff+4])
 		gshift[name] = DecodeBinding(raw[gOff : gOff+4])
 	}
+	var dimTimeoutS, offTimeoutS int
+	if layout.DimTimeoutOffset >= 0 && layout.DimTimeoutOffset+2 <= len(raw) {
+		dimTimeoutS = int(binary.LittleEndian.Uint16(raw[layout.DimTimeoutOffset:]))
+	}
+	if layout.OffTimeoutOffset >= 0 && layout.OffTimeoutOffset+2 <= len(raw) {
+		offTimeoutS = int(binary.LittleEndian.Uint16(raw[layout.OffTimeoutOffset:]))
+	}
 	return OnboardProfile{
 		Slot:             slot,
 		ReportRateHz:     rateHz,
 		DefaultDPIIndex:  int(raw[1]),
 		SwitchedDPIIndex: int(raw[2]),
 		DPIStages:        stages,
-		DimTimeoutS:      int(binary.LittleEndian.Uint16(raw[0x1C:])),
-		OffTimeoutS:      int(binary.LittleEndian.Uint16(raw[0x1E:])),
+		DimTimeoutS:      dimTimeoutS,
+		OffTimeoutS:      offTimeoutS,
 		Buttons:          buttons,
 		GShiftButtons:    gshift,
 	}, nil
@@ -538,6 +568,9 @@ func ReadSector(dev *hidpp.Device, devIdx, featIdx byte, sector, length int) ([]
 		if err != nil {
 			return nil, err
 		}
+		if len(resp) < length {
+			return nil, fmt.Errorf("read sector %d: short response (%d < %d)", sector, len(resp), length)
+		}
 		return append([]byte(nil), resp[:length]...), nil
 	}
 
@@ -549,6 +582,9 @@ func ReadSector(dev *hidpp.Device, devIdx, featIdx byte, sector, length int) ([]
 		if err != nil {
 			return nil, err
 		}
+		if len(resp) < 16 {
+			return nil, fmt.Errorf("read sector %d offset %d: short response (%d bytes)", sector, off, len(resp))
+		}
 		buf = append(buf, resp[:16]...)
 	}
 
@@ -559,6 +595,9 @@ func ReadSector(dev *hidpp.Device, devIdx, featIdx byte, sector, length int) ([]
 	tailResp, err := dev.Request(devIdx, featIdx, 0x05, params[:], time.Second, 1)
 	if err != nil {
 		return nil, err
+	}
+	if len(tailResp) < 16 {
+		return nil, fmt.Errorf("read sector %d tail: short response (%d bytes)", sector, len(tailResp))
 	}
 	buf = append(buf, tailResp[:16][16-remaining:]...)
 	return buf[:length], nil

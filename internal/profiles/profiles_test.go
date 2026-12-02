@@ -197,3 +197,44 @@ func TestReadAndWriteSector255(t *testing.T) {
 		t.Fatalf("unexpected writeFuncs: %v", writeFuncs)
 	}
 }
+
+func TestFormat1NoTimeoutOverlapAndShortReadSector(t *testing.T) {
+	l1 := LayoutForFormat(1, []string{"left", "right"})
+	if l1.DimTimeoutOffset != -1 || l1.OffTimeoutOffset != -1 {
+		t.Fatalf("expected -1 timeout offsets for format 1, got %+v", l1)
+	}
+	raw := make([]byte, 255)
+	binary.LittleEndian.PutUint16(raw[0x1C:], 123)
+	binary.LittleEndian.PutUint16(raw[0x1E:], 456)
+	prof, err := ParseProfileSectorWithLayout(raw, 1, l1)
+	if err != nil {
+		t.Fatalf("ParseProfileSectorWithLayout failed: %v", err)
+	}
+	if prof.DimTimeoutS != 0 || prof.OffTimeoutS != 0 {
+		t.Fatalf("expected 0 timeouts for format 1, got dim=%d off=%d", prof.DimTimeoutS, prof.OffTimeoutS)
+	}
+
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fds[0])
+	defer syscall.Close(fds[1])
+	_ = syscall.SetNonblock(fds[0], true)
+
+	go func() {
+		buf := make([]byte, 64)
+		n, err := syscall.Read(fds[1], buf)
+		if err != nil || n == 0 {
+			return
+		}
+		_, devIdx, featIdx, fn, sw, _, _ := hidpp.DecodeResponse(buf[:n])
+		resp := []byte{hidpp.ReportShort, devIdx, featIdx, (fn << 4) | sw, 0x01}
+		_, _ = syscall.Write(fds[1], resp)
+	}()
+
+	dev := hidpp.NewFromFD(fds[0], hidpp.DefaultSwID, nil)
+	if _, err := ReadSector(dev, 1, 11, 0, 16); err == nil {
+		t.Fatal("expected ReadSector error on short response")
+	}
+}

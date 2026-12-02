@@ -574,6 +574,9 @@ func (d *Device) Ping(devIdx byte) (major, minor byte, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	if len(payload) < 2 {
+		return 0, 0, fmt.Errorf("hidpp ping: short response (%d bytes)", len(payload))
+	}
 	return payload[0], payload[1], nil
 }
 
@@ -584,6 +587,9 @@ func (d *Device) GetFeature(devIdx byte, featureID uint16) (*FeatureInfo, error)
 	payload, err := d.Request(devIdx, 0x00, 0x00, params[:], time.Second, 1)
 	if err != nil {
 		return nil, err
+	}
+	if len(payload) < 1 {
+		return nil, fmt.Errorf("hidpp getFeature: empty response")
 	}
 	idx := payload[0]
 	if idx == 0 {
@@ -618,6 +624,9 @@ func (d *Device) EnumerateFeatures(devIdx byte) ([]FeatureInfo, error) {
 	countResp, err := d.Request(devIdx, fset.Index, 0x00, nil, time.Second, 1)
 	if err != nil {
 		return nil, err
+	}
+	if len(countResp) < 1 {
+		return nil, fmt.Errorf("hidpp feature count: empty response")
 	}
 	count := int(countResp[0])
 	features := make([]FeatureInfo, 0, count)
@@ -662,6 +671,9 @@ func (d *Device) GetDeviceName(devIdx, featIdx byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if len(lenResp) < 1 {
+		return "", fmt.Errorf("hidpp deviceName length: empty response")
+	}
 	totalLen := int(lenResp[0])
 	if totalLen == 0 {
 		return "", nil
@@ -691,12 +703,18 @@ func (d *Device) GetFirmwareInfo(devIdx, featIdx byte) ([]FirmwareEntity, error)
 	if err != nil {
 		return nil, err
 	}
+	if len(countResp) < 1 {
+		return nil, fmt.Errorf("hidpp fw count: empty response")
+	}
 	count := int(countResp[0])
 	entities := make([]FirmwareEntity, 0, count)
 	for i := 0; i < count; i++ {
 		resp, err := d.Request(devIdx, featIdx, 0x01, []byte{byte(i)}, time.Second, 1)
 		if err != nil {
 			return nil, err
+		}
+		if len(resp) < 4 {
+			return nil, fmt.Errorf("hidpp fw entity %d: short response (%d bytes)", i, len(resp))
 		}
 		fwType := resp[0] & 0x0F
 		prefix := strings.TrimRight(string(resp[1:4]), "\x00")
@@ -747,6 +765,9 @@ func (d *Device) GetBattery(devIdx, featIdx byte) (BatteryInfo, error) {
 	if err != nil {
 		return BatteryInfo{}, err
 	}
+	if len(resp) < 1 {
+		return BatteryInfo{}, fmt.Errorf("hidpp battery: empty response")
+	}
 	level := int(resp[0])
 	var nextLevel int
 	var code byte
@@ -774,6 +795,9 @@ func (d *Device) GetDPI(devIdx, featIdx, sensor byte) (DPIInfo, error) {
 	scResp, err := d.Request(devIdx, featIdx, 0x00, nil, time.Second, 1)
 	if err != nil {
 		return DPIInfo{}, err
+	}
+	if len(scResp) < 1 {
+		return DPIInfo{}, fmt.Errorf("hidpp dpi sensor count: empty response")
 	}
 	listResp, err := d.Request(devIdx, featIdx, 0x01, []byte{sensor}, time.Second, 1)
 	if err != nil {

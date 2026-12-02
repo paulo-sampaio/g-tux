@@ -227,3 +227,37 @@ func TestLegacyRgbBackendsAndAutoSelect(t *testing.T) {
 	_ = syscall.Shutdown(fds[1], syscall.SHUT_RDWR)
 	<-done
 }
+
+func TestLegacyGetZonesShortResponse(t *testing.T) {
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fds[0])
+	defer syscall.Close(fds[1])
+	_ = syscall.SetNonblock(fds[0], true)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		buf := make([]byte, 64)
+		for i := 0; i < 2; i++ {
+			n, err := syscall.Read(fds[1], buf)
+			if err != nil || n == 0 {
+				return
+			}
+			_, devIdx, featIdx, fn, sw, _, _ := hidpp.DecodeResponse(buf[:n])
+			resp := []byte{hidpp.ReportShort, devIdx, featIdx, (fn << 4) | sw}
+			_, _ = syscall.Write(fds[1], resp)
+		}
+	}()
+
+	dev := hidpp.NewFromFD(fds[0], hidpp.DefaultSwID, nil)
+	if _, err := NewRgbEffectsController(dev, 1, 5).GetZones(); err == nil {
+		t.Fatal("expected 0x8071 GetZones error on empty payload")
+	}
+	if _, err := NewColorLedController(dev, 1, 6).GetZones(); err == nil {
+		t.Fatal("expected 0x8070 GetZones error on empty payload")
+	}
+	<-done
+}

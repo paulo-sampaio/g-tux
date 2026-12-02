@@ -214,3 +214,42 @@ func TestDiscoverDevicesMockedSysfs(t *testing.T) {
 		t.Fatalf("expected hidraw6 to be R/W, got %+v", found[0])
 	}
 }
+
+func TestShortResponseGuards(t *testing.T) {
+	cfd, pfd, cleanup := makeSocketPair(t)
+	defer cleanup()
+
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, err := syscall.Read(pfd, buf)
+			if err != nil || n == 0 {
+				return
+			}
+			_, devIdx, featIdx, fn, sw, _, _ := DecodeResponse(buf[:n])
+			// Return minimal 4-byte header (0-byte payload)
+			resp := []byte{ReportShort, devIdx, featIdx, (fn << 4) | sw}
+			_, _ = syscall.Write(pfd, resp)
+		}
+	}()
+
+	dev := NewFromFD(cfd, DefaultSwID, nil)
+	if _, _, err := dev.Ping(1); err == nil {
+		t.Fatal("expected Ping short response error")
+	}
+	if _, err := dev.GetFeature(1, 0x1004); err == nil {
+		t.Fatal("expected GetFeature short response error")
+	}
+	if _, err := dev.GetDeviceName(1, 2); err == nil {
+		t.Fatal("expected GetDeviceName short response error")
+	}
+	if _, err := dev.GetFirmwareInfo(1, 3); err == nil {
+		t.Fatal("expected GetFirmwareInfo short response error")
+	}
+	if _, err := dev.GetBattery(1, 4); err == nil {
+		t.Fatal("expected GetBattery short response error")
+	}
+	if _, err := dev.GetDPI(1, 5, 0); err == nil {
+		t.Fatal("expected GetDPI short response error")
+	}
+}

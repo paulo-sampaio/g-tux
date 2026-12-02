@@ -442,6 +442,9 @@ func (c *RgbEffectsController) GetZones() ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(resp) < 1 {
+		return nil, errors.New("0x8071 getZones: empty response")
+	}
 	count := int(resp[0])
 	zones := make([]int, count)
 	for i := 0; i < count; i++ {
@@ -505,6 +508,9 @@ func (c *ColorLedController) GetZones() ([]int, error) {
 	resp, err := c.dev.Request(c.devIdx, c.feat8070, 0x00, nil, time.Second, 1)
 	if err != nil {
 		return nil, err
+	}
+	if len(resp) < 1 {
+		return nil, errors.New("0x8070 getZones: empty response")
 	}
 	count := int(resp[0])
 	zones := make([]int, count)
