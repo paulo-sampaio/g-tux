@@ -48,7 +48,7 @@ Check whether the USB PID (lowercase 4-hex-digit string, e.g. `c099`) is already
 2. In `udev/99-logitech-g-tux.rules`:
    - Add matching `SUBSYSTEM=="hidraw"` and `KERNEL=="hidraw*"` rules for the new `idProduct`.
    - Note: `assets.go` embeds `udev/99-logitech-g-tux.rules` directly into the `g-tux` binary, so `make build` picks up changes automatically.
-3. Reload udev rules (or run `sudo ./bin/g-tux install` / `udevadm`):
+3. Reload udev rules (or run `sudo ./bin/g-tux install --udev-only` / `udevadm`):
 
 ```bash
 sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw
@@ -74,14 +74,14 @@ Verify the device is discovered and inspect its HID++ 2.0 feature table and firm
 If multiple devices are connected, pass `--device <hidrawN>` or `--dev-index <N>`.
 
 From `probe --json`, record:
-- **Device name** (`name`) and **USB PID** (`usb_pid`)
-- **Wireless PID**: look in `entities` (from `0x0003` Firmware Info) for the entity where `type_name == "Wireless PID"`; its `fw_prefix` or `WirelessPID` value (extracted by `hidpp.WirelessPID(entities)`) gives the 16-bit wireless PID (e.g. `0x409b`).
+- **Device name** (`name`), **USB PID** (`usb_pid`), and matched **model** (`model`)
+- **Wireless PID**: look in `firmware` (from `0x0003` `DeviceFwVersion`, where each entry has `entity`, `type`, `prefix`, `version`, `active`, `raw`); `hidpp.WirelessPID(firmware)` extracts the 16-bit wireless PID from bytes `9:11` of the active entity's `raw` hex (e.g. `0x4099`)
 - **Supported HID++ features**:
-  - RGB feature: `0x8081` (Zone/Effects v2), `0x8071` (RGB Effects), or `0x8070` (Color LED Effects)
+  - RGB feature: `0x8081` (`PerKeyLightingV2`), `0x8071` (`RgbEffects`), or `0x8070` (`ColorLedEffects`)
   - Onboard Profiles: `0x8100`
   - Adjustable DPI: `0x2201`
   - Report Rate: `0x8060`
-  - Programmable Keys / Button Spy: `0x1B04`
+  - Mouse Button Spy: `0x8110` (`MouseButtonSpy`, used by `spy --map` and battery-gauge trigger)
 
 ---
 
@@ -101,7 +101,7 @@ Next, capture button bitmasks interactively using `spy --map`:
 
 Press each physical button one at a time and record:
 - Which bit index (0-based) or hex mask (`0x...`) lights up for each button
-- The physical button order reported by the mouse's `0x1B04` feature (button index `0..N-1`)
+- The physical button order reported by the mouse's `0x8100` onboard profile (`profile show --slot 1`, button index `0..N-1`)
 
 Then verify RGB zones and onboard profile metadata:
 
@@ -125,20 +125,20 @@ Add a new `DeviceSpec` entry to `AllSpecs` in `internal/devices/registry.go`. Pl
 	WiredPIDs:      []string{"c0xx"},
 	WirelessPIDs:   []uint16{0x40xx},
 	ButtonNames: []string{
-		"Left Click",
-		"Right Click",
-		"Middle Click",
-		"Back",
-		"Forward",
-		"DPI Cycle",
+		"left",
+		"right",
+		"middle",
+		"back",
+		"forward",
+		"dpi_cycle",
 	},
 	SpyBitMap: map[string]int{
-		"Left Click":   0,
-		"Right Click":  1,
-		"Middle Click": 2,
-		"Back":         3,
-		"Forward":      4,
-		"DPI Cycle":    5,
+		"left":      0,
+		"right":     1,
+		"middle":    2,
+		"back":      3,
+		"forward":   4,
+		"dpi_cycle": 5,
 	},
 },
 ```
@@ -147,9 +147,9 @@ Field notes:
 - `ID`: short lowercase identifier (e.g. `"g502x-plus"`, `"gpro-superlight"`).
 - `Name`: human-readable model name.
 - `NameSubstrings`: case-insensitive substrings matched against the HID++ `0x0005` device name.
-- `WiredPIDs` / `WirelessPIDs`: matched by `devices.Lookup(deviceName, usbPID, wirelessPID, buttonCount)` in priority order (`WirelessPIDs` -> `WiredPIDs` -> `NameSubstrings` -> `GenericSpec`).
-- `ButtonNames`: ordered list matching the mouse's onboard profile button slots (`0..N-1`).
-- `SpyBitMap`: optional map of button name to `0x1B04` bitmask bit index when the spy bit position differs from the profile button order.
+- `WiredPIDs` / `WirelessPIDs`: matched by `devices.Lookup(deviceName, usbPID, wirelessPID, buttonCount)` in priority order (`WirelessPIDs` -> `NameSubstrings` -> `WiredPIDs` -> `GenericSpec`).
+- `ButtonNames`: ordered lowercase snake_case list matching the mouse's onboard profile button slots (`0..N-1`).
+- `SpyBitMap`: optional map of button name to `0x8110` (`MouseButtonSpy`) bitmask bit index when the spy bit position differs from the profile button order.
 
 ---
 

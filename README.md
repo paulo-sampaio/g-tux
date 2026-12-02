@@ -1,6 +1,6 @@
 # g-tux
 
-Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and systemd daemon for **Logitech G502 X** mice on Linux.
+Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and systemd daemon for **Logitech G** mice on Linux.
 
 - **Zero runtime dependencies**: single static `2.5 MiB` Go binary (`~4.6 MiB` RSS, `~0.1%–0.5%` CPU).
 - **Config-as-code**: all RGB lighting, thumb-button triggers, and onboard button remaps live in `~/.config/g-tux/g-tux.conf` (TOML).
@@ -32,6 +32,13 @@ git clone https://github.com/paulo-sampaio/g-tux
 cd g-tux
 make build
 ./bin/g-tux install
+```
+
+Or install directly with Go:
+
+```bash
+go install github.com/paulo-sampaio/g-tux/cmd/g-tux@latest
+g-tux install
 ```
 
 `g-tux install` installs `~/.local/bin/g-tux`, `~/.config/systemd/user/g-tux.service`, `~/.config/g-tux/g-tux.conf` (if missing), and enables/starts `g-tux.service`.

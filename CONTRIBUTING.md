@@ -16,6 +16,7 @@ All pull requests must pass `gofmt -s -l .`, `go vet ./...`, and `go test -race 
 ## Architecture
 
 - `cmd/g-tux/` — CLI entrypoint and config-as-code subcommands
+- `internal/devices/` — Multi-mouse Logitech G device registry
 - `internal/hidpp/` — Low-level Linux `hidraw` + `select(2)` HID++ 2.0/4.2 transport
 - `internal/rgb/` — `0x8081` (`PerKeyLightingV2`) framing, gamma breathing, battery gauge, and `0x8110` button masks
 - `internal/profiles/` — `0x8100` (`OnboardProfiles`, format 5) sector read/write, binding codec, and CRC-16/CCITT
@@ -35,7 +36,7 @@ See the step-by-step guide in [docs/ADDING_HARDWARE.md](docs/ADDING_HARDWARE.md)
 
 ## Reporting Hardware Issues
 
-If your G502 X variant or firmware behaves differently, please include the output of:
+If your Logitech G mouse or firmware behaves differently, please include the output of:
 
 ```bash
 g-tux list
