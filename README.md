@@ -28,7 +28,7 @@ Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and system
 Everything (systemd user unit, udev rules, and default config) is embedded inside the single `g502x` binary:
 
 ```bash
-git clone <repo-url> g502x
+git clone https://github.com/paulo-sampaio/g-tux g502x
 cd g502x
 make build
 ./bin/g502x install
