@@ -18,12 +18,12 @@ type mockBackend struct {
 	released int
 }
 
-func (m *mockBackend) Name() string                                          { return "mock" }
-func (m *mockBackend) GetZones() ([]int, error)                              { return []int{0}, nil }
-func (m *mockBackend) ClaimSwControl()                                       { m.claimed++ }
-func (m *mockBackend) ReleaseSwControl()                                     { m.released++ }
-func (m *mockBackend) ApplyFrame(map[int]rgb.Color, bool) error              { return nil }
-func (m *mockBackend) ApplyUniformColor([]int, rgb.Color, bool) error        { return nil }
+func (m *mockBackend) Name() string                                   { return "mock" }
+func (m *mockBackend) GetZones() ([]int, error)                       { return []int{0}, nil }
+func (m *mockBackend) ClaimSwControl()                                { m.claimed++ }
+func (m *mockBackend) ReleaseSwControl()                              { m.released++ }
+func (m *mockBackend) ApplyFrame(map[int]rgb.Color, bool) error       { return nil }
+func (m *mockBackend) ApplyUniformColor([]int, rgb.Color, bool) error { return nil }
 
 func TestIsProfileActive(t *testing.T) {
 	p1, p2 := 1, 2
