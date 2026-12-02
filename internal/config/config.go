@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	gtux "github.com/paulo-sampaio/g-tux"
+	"github.com/paulo-sampaio/g-tux/internal/devices"
 	"github.com/paulo-sampaio/g-tux/internal/profiles"
 	"github.com/paulo-sampaio/g-tux/internal/rgb"
 )
@@ -23,57 +25,7 @@ var ValidRGBModes = map[string]bool{
 }
 
 // DefaultConfigTOML is the default commented configuration written by init-config.
-const DefaultConfigTOML = `# Logitech G502 X Plus configuration (~/.config/g-tux/g-tux.conf)
-# Reloaded automatically by g-tux daemon.
-
-[rgb]
-# Normal RGB mode: "solid", "breathing", "per_led", "battery", "off"
-mode = "solid"
-brightness = 80
-
-# Used by "solid" and "breathing" modes
-color = "#00aaff"
-breathing_period_s = 4.0
-
-# Used by "per_led" mode (9 zones: 8 LightSync strip LEDs + 1 status LED)
-leds = [
-  "#ff0000", "#ff7700", "#ffff00", "#00ff00",
-  "#00ffff", "#0077ff", "#7700ff", "#ff00ff",
-  "#ffffff",
-]
-
-[rgb.battery]
-# Show battery gauge on demand when pressing thumb button ("dpi_shift", "back", "forward", or "none")
-trigger_button = "dpi_shift"
-display_seconds = 5.0
-always_blink_critical = true
-
-# 1 LED per 10% (10%=1 LED ... 100%=9 LEDs), blinking red below critical_threshold
-high_color = "#00ff00"       # >= 60%
-mid_color = "#ffd000"        # 30-59%
-low_color = "#ff6600"        # 10-29%
-critical_color = "#ff0000"   # < 10% (blinks all LEDs)
-critical_threshold = 10
-
-[daemon]
-# Only apply custom RGB when one of these onboard profiles is active (empty [] = all profiles).
-# Keep Profile 1 stock and switch to Profile 2 (G9 button) to enable custom RGB.
-active_profiles = [2]
-battery_poll_seconds = 60
-fps = 30
-# Optional overrides:
-# device = "/dev/hidraw6"
-# dev_index = 1
-
-# Optional onboard button remaps applied via: g-tux profile apply --slot 2 --yes
-# [profile.2.buttons]
-# dpi_up = "play_pause"
-# dpi_down = "ctrl+c"
-#
-# [profile.2.gshift]
-# back = "vol_down"
-# forward = "vol_up"
-`
+var DefaultConfigTOML = string(gtux.DefaultConfig)
 
 // RGBConfig holds [rgb] settings.
 type RGBConfig struct {
@@ -326,145 +278,212 @@ func ParseConfigText(text string) (AppConfig, error) {
 	}
 	cfg := Default()
 
+	for secName := range tables {
+		if secName == "" {
+			return AppConfig{}, fmt.Errorf("keys must be placed inside a [section]")
+		}
+		if secName != "rgb" && secName != "rgb.battery" && secName != "daemon" && !strings.HasPrefix(secName, "profile.") {
+			return AppConfig{}, fmt.Errorf("unknown config section [%s]", secName)
+		}
+	}
+
 	if rgbTbl := tables["rgb"]; rgbTbl != nil {
-		if m, ok := rgbTbl["mode"].(string); ok {
-			mode := strings.ToLower(strings.TrimSpace(m))
-			if !ValidRGBModes[mode] {
-				return AppConfig{}, fmt.Errorf("invalid rgb.mode %q", mode)
-			}
-			cfg.RGB.Mode = mode
-		}
-		if b, ok := asInt(rgbTbl["brightness"]); ok {
-			if b < 0 {
-				b = 0
-			} else if b > 100 {
-				b = 100
-			}
-			cfg.RGB.Brightness = b
-		}
-		if cStr, ok := rgbTbl["color"].(string); ok {
-			c, err := rgb.ParseHex(cStr)
-			if err != nil {
-				return AppConfig{}, err
-			}
-			cfg.RGB.Color = c
-		}
-		if p, ok := asFloat(rgbTbl["breathing_period_s"]); ok {
-			if p < 0.5 {
-				p = 0.5
-			}
-			cfg.RGB.BreathingPeriodS = p
-		}
-		if arr, ok := rgbTbl["leds"].([]any); ok {
-			leds := make([]rgb.Color, 0, len(arr))
-			for _, item := range arr {
-				s, ok := item.(string)
+		for key, rawVal := range rgbTbl {
+			switch key {
+			case "mode":
+				m, ok := rawVal.(string)
 				if !ok {
-					return AppConfig{}, fmt.Errorf("rgb.leds entries must be hex strings")
+					return AppConfig{}, fmt.Errorf("rgb.mode must be a string")
 				}
-				c, err := rgb.ParseHex(s)
+				mode := strings.ToLower(strings.TrimSpace(m))
+				if !ValidRGBModes[mode] {
+					return AppConfig{}, fmt.Errorf("invalid rgb.mode %q", mode)
+				}
+				cfg.RGB.Mode = mode
+			case "brightness":
+				b, ok := asInt(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.brightness must be an integer")
+				}
+				if b < 0 {
+					b = 0
+				} else if b > 100 {
+					b = 100
+				}
+				cfg.RGB.Brightness = b
+			case "color":
+				cStr, ok := rawVal.(string)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.color must be a hex string")
+				}
+				c, err := rgb.ParseHex(cStr)
 				if err != nil {
 					return AppConfig{}, err
 				}
-				leds = append(leds, c)
+				cfg.RGB.Color = c
+			case "breathing_period_s":
+				p, ok := asFloat(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.breathing_period_s must be a number")
+				}
+				if p < 0.5 {
+					p = 0.5
+				}
+				cfg.RGB.BreathingPeriodS = p
+			case "leds":
+				arr, ok := rawVal.([]any)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.leds must be an array of hex strings")
+				}
+				leds := make([]rgb.Color, 0, len(arr))
+				for _, item := range arr {
+					s, ok := item.(string)
+					if !ok {
+						return AppConfig{}, fmt.Errorf("rgb.leds entries must be hex strings")
+					}
+					c, err := rgb.ParseHex(s)
+					if err != nil {
+						return AppConfig{}, err
+					}
+					leds = append(leds, c)
+				}
+				cfg.RGB.LEDs = leds
+			default:
+				return AppConfig{}, fmt.Errorf("unknown key [rgb].%s", key)
 			}
-			cfg.RGB.LEDs = leds
 		}
 	}
 
 	if battTbl := tables["rgb.battery"]; battTbl != nil {
-		parseCol := func(key string, target *rgb.Color) error {
-			if s, ok := battTbl[key].(string); ok {
-				c, err := rgb.ParseHex(s)
-				if err != nil {
-					return err
-				}
-				*target = c
+		parseCol := func(key string, rawVal any, target *rgb.Color) error {
+			s, ok := rawVal.(string)
+			if !ok {
+				return fmt.Errorf("rgb.battery.%s must be a hex string", key)
 			}
+			c, err := rgb.ParseHex(s)
+			if err != nil {
+				return err
+			}
+			*target = c
 			return nil
 		}
-		if err := parseCol("high_color", &cfg.RGB.Battery.HighColor); err != nil {
-			return AppConfig{}, err
-		}
-		if err := parseCol("mid_color", &cfg.RGB.Battery.MidColor); err != nil {
-			return AppConfig{}, err
-		}
-		if err := parseCol("low_color", &cfg.RGB.Battery.LowColor); err != nil {
-			return AppConfig{}, err
-		}
-		if err := parseCol("critical_color", &cfg.RGB.Battery.CriticalColor); err != nil {
-			return AppConfig{}, err
-		}
-		if ct, ok := asInt(battTbl["critical_threshold"]); ok {
-			if ct < 1 {
-				ct = 1
-			} else if ct > 100 {
-				ct = 100
-			}
-			cfg.RGB.Battery.CriticalThreshold = ct
-		}
-		if tb, exists := battTbl["trigger_button"]; exists {
-			var bitPtr *int
-			var err error
-			switch v := tb.(type) {
-			case string:
-				bitPtr, err = rgb.ParseButtonBit(v)
-			case int64:
-				bitPtr, err = rgb.ParseButtonBit(strconv.FormatInt(v, 10))
+		for key, rawVal := range battTbl {
+			switch key {
+			case "high_color":
+				if err := parseCol(key, rawVal, &cfg.RGB.Battery.HighColor); err != nil {
+					return AppConfig{}, err
+				}
+			case "mid_color":
+				if err := parseCol(key, rawVal, &cfg.RGB.Battery.MidColor); err != nil {
+					return AppConfig{}, err
+				}
+			case "low_color":
+				if err := parseCol(key, rawVal, &cfg.RGB.Battery.LowColor); err != nil {
+					return AppConfig{}, err
+				}
+			case "critical_color":
+				if err := parseCol(key, rawVal, &cfg.RGB.Battery.CriticalColor); err != nil {
+					return AppConfig{}, err
+				}
+			case "critical_threshold":
+				ct, ok := asInt(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.battery.critical_threshold must be an integer")
+				}
+				if ct < 1 {
+					ct = 1
+				} else if ct > 100 {
+					ct = 100
+				}
+				cfg.RGB.Battery.CriticalThreshold = ct
+			case "trigger_button":
+				var bitPtr *int
+				var err error
+				switch v := rawVal.(type) {
+				case string:
+					bitPtr, err = rgb.ParseButtonBit(v)
+				case int64:
+					bitPtr, err = rgb.ParseButtonBit(strconv.FormatInt(v, 10))
+				default:
+					err = fmt.Errorf("invalid trigger_button type")
+				}
+				if err != nil {
+					return AppConfig{}, err
+				}
+				cfg.RGB.Battery.TriggerButton = bitPtr
+			case "display_seconds":
+				ds, ok := asFloat(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.battery.display_seconds must be a number")
+				}
+				if ds < 0.5 {
+					ds = 0.5
+				}
+				cfg.RGB.Battery.DisplaySeconds = ds
+			case "always_blink_critical":
+				ab, ok := rawVal.(bool)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("rgb.battery.always_blink_critical must be a boolean")
+				}
+				cfg.RGB.Battery.AlwaysBlinkCritical = ab
 			default:
-				err = fmt.Errorf("invalid trigger_button type")
+				return AppConfig{}, fmt.Errorf("unknown key [rgb.battery].%s", key)
 			}
-			if err != nil {
-				return AppConfig{}, err
-			}
-			cfg.RGB.Battery.TriggerButton = bitPtr
-		}
-		if ds, ok := asFloat(battTbl["display_seconds"]); ok {
-			if ds < 0.5 {
-				ds = 0.5
-			}
-			cfg.RGB.Battery.DisplaySeconds = ds
-		}
-		if ab, ok := battTbl["always_blink_critical"].(bool); ok {
-			cfg.RGB.Battery.AlwaysBlinkCritical = ab
 		}
 	}
 
 	if dTbl := tables["daemon"]; dTbl != nil {
-		if ap, exists := dTbl["active_profiles"]; exists {
-			arr, ok := ap.([]any)
-			if !ok {
-				return AppConfig{}, fmt.Errorf("daemon.active_profiles must be a list")
-			}
-			slots := make([]int, 0, len(arr))
-			for _, item := range arr {
-				slot, ok := asInt(item)
-				if !ok || slot < 1 || slot > 5 {
-					return AppConfig{}, fmt.Errorf("invalid profile slot %v in daemon.active_profiles; expected 1..5", item)
+		for key, rawVal := range dTbl {
+			switch key {
+			case "active_profiles":
+				arr, ok := rawVal.([]any)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("daemon.active_profiles must be a list")
 				}
-				slots = append(slots, slot)
+				slots := make([]int, 0, len(arr))
+				for _, item := range arr {
+					slot, ok := asInt(item)
+					if !ok || slot < 1 || slot > 5 {
+						return AppConfig{}, fmt.Errorf("invalid profile slot %v in daemon.active_profiles; expected 1..5", item)
+					}
+					slots = append(slots, slot)
+				}
+				cfg.Daemon.ActiveProfiles = slots
+			case "battery_poll_seconds":
+				poll, ok := asInt(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("daemon.battery_poll_seconds must be an integer")
+				}
+				if poll < 5 {
+					poll = 5
+				}
+				cfg.Daemon.BatteryPollSeconds = poll
+			case "fps":
+				fps, ok := asInt(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("daemon.fps must be an integer")
+				}
+				if fps < 1 {
+					fps = 1
+				} else if fps > 60 {
+					fps = 60
+				}
+				cfg.Daemon.FPS = fps
+			case "device":
+				dev, ok := rawVal.(string)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("daemon.device must be a string")
+				}
+				cfg.Daemon.Device = dev
+			case "dev_index":
+				di, ok := asInt(rawVal)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("daemon.dev_index must be an integer")
+				}
+				cfg.Daemon.DevIndex = &di
+			default:
+				return AppConfig{}, fmt.Errorf("unknown key [daemon].%s", key)
 			}
-			cfg.Daemon.ActiveProfiles = slots
-		}
-		if poll, ok := asInt(dTbl["battery_poll_seconds"]); ok {
-			if poll < 5 {
-				poll = 5
-			}
-			cfg.Daemon.BatteryPollSeconds = poll
-		}
-		if fps, ok := asInt(dTbl["fps"]); ok {
-			if fps < 1 {
-				fps = 1
-			} else if fps > 60 {
-				fps = 60
-			}
-			cfg.Daemon.FPS = fps
-		}
-		if dev, ok := dTbl["device"].(string); ok {
-			cfg.Daemon.Device = dev
-		}
-		if di, ok := asInt(dTbl["dev_index"]); ok {
-			cfg.Daemon.DevIndex = &di
 		}
 	}
 
@@ -489,8 +508,8 @@ func ParseConfigText(text string) (AppConfig, error) {
 			pCfg.GShift = make(map[string]string)
 		}
 		for btn, rawVal := range tbl {
-			if _, err := profiles.ButtonIndex(btn); err != nil {
-				return AppConfig{}, fmt.Errorf("[%s]: %w", secName, err)
+			if !devices.IsKnownButtonName(btn) {
+				return AppConfig{}, fmt.Errorf("[%s]: unknown button %q", secName, btn)
 			}
 			spec, ok := rawVal.(string)
 			if !ok {

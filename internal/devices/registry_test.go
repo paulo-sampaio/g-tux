@@ -25,3 +25,16 @@ func TestLookupOrderAndSpecs(t *testing.T) {
 		t.Fatalf("unexpected generic spec: %+v", gen)
 	}
 }
+
+func TestIsKnownButtonName(t *testing.T) {
+	for _, valid := range []string{"left", "dpi_shift", "dpi_cycle", "right_back", "button1", "button12", "button16"} {
+		if !IsKnownButtonName(valid) {
+			t.Fatalf("expected %q to be a known button name", valid)
+		}
+	}
+	for _, invalid := range []string{"", "bogus_btn", "button0", "button17"} {
+		if IsKnownButtonName(invalid) {
+			t.Fatalf("expected %q to be rejected", invalid)
+		}
+	}
+}

@@ -127,3 +127,38 @@ forward = "vol_up"
 		}
 	}
 }
+
+func TestStrictValidationAndMultiMouseButtons(t *testing.T) {
+	multiMouse := `
+[profile.2.buttons]
+dpi_cycle = "play_pause"
+right_back = "ctrl+c"
+button6 = "mute"
+`
+	cfg, err := ParseConfigText(multiMouse)
+	if err != nil {
+		t.Fatalf("expected non-G502 X buttons to be accepted, got: %v", err)
+	}
+	if cfg.Profiles[2].Buttons["dpi_cycle"] != "play_pause" || cfg.Profiles[2].Buttons["right_back"] != "ctrl+c" || cfg.Profiles[2].Buttons["button6"] != "mute" {
+		t.Fatalf("unexpected multi-mouse buttons: %+v", cfg.Profiles[2].Buttons)
+	}
+
+	strictBad := []string{
+		"mode = \"solid\"\n",
+		"[rgbb]\nmode = \"solid\"\n",
+		"[rgb]\nbrighness = 50\n",
+		"[rgb]\nbrightness = \"high\"\n",
+		"[rgb]\nmode = 123\n",
+		"[rgb]\nleds = \"#ff0000\"\n",
+		"[rgb.battery]\nunknown_key = true\n",
+		"[rgb.battery]\nalways_blink_critical = \"yes\"\n",
+		"[daemon]\nunknown_key = 1\n",
+		"[daemon]\nfps = \"fast\"\n",
+		"[daemon]\ndev_index = \"one\"\n",
+	}
+	for _, txt := range strictBad {
+		if _, err := ParseConfigText(txt); err == nil {
+			t.Fatalf("expected strict validation error for:\n%s", txt)
+		}
+	}
+}

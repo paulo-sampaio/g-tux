@@ -4,6 +4,7 @@ package devices
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -192,4 +193,24 @@ func Lookup(deviceName, usbPID string, wirelessPID uint16, buttonCount int) Devi
 		}
 	}
 	return GenericSpec(buttonCount)
+}
+
+// IsKnownButtonName reports whether name matches a button in any registered DeviceSpec or button1..button16.
+func IsKnownButtonName(name string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(name))
+	if cleaned == "" {
+		return false
+	}
+	for _, spec := range AllSpecs {
+		for _, b := range spec.ButtonNames {
+			if b == cleaned {
+				return true
+			}
+		}
+	}
+	if strings.HasPrefix(cleaned, "button") {
+		n, err := strconv.Atoi(strings.TrimPrefix(cleaned, "button"))
+		return err == nil && n >= 1 && n <= 16
+	}
+	return false
 }
