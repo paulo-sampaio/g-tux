@@ -17,7 +17,7 @@ func TestPrintHelpIncludesManualAndConfigAsCode(t *testing.T) {
 	printHelp(&buf)
 	out := buf.String()
 	for _, want := range []string{
-		"~/.config/logi/g502x.conf",
+		"~/.config/g-tux/g-tux.conf",
 		"init-config",
 		"apply",
 		"install",
@@ -60,13 +60,13 @@ func TestImperativeCommandsRejected(t *testing.T) {
 }
 
 func TestEmbeddedAssetsNonEmpty(t *testing.T) {
-	if !bytes.Contains(g502x.SystemdService, []byte("ExecStart=")) {
+	if !bytes.Contains(gtux.SystemdService, []byte("ExecStart=")) {
 		t.Fatal("embedded SystemdService missing ExecStart=")
 	}
-	if !bytes.Contains(g502x.UdevRules, []byte(`ATTRS{idVendor}=="046d"`)) {
+	if !bytes.Contains(gtux.UdevRules, []byte(`ATTRS{idVendor}=="046d"`)) {
 		t.Fatal("embedded UdevRules missing Logitech vendor ID")
 	}
-	if !bytes.Contains(g502x.DefaultConfig, []byte("trigger_button")) {
+	if !bytes.Contains(gtux.DefaultConfig, []byte("trigger_button")) {
 		t.Fatal("embedded DefaultConfig missing trigger_button")
 	}
 }
@@ -75,8 +75,8 @@ func TestInstallAndUninstallInTempDir(t *testing.T) {
 	tmp := t.TempDir()
 	binDir := filepath.Join(tmp, "bin")
 	unitDir := filepath.Join(tmp, "systemd")
-	cfgPath := filepath.Join(tmp, "config", "g502x.conf")
-	udevPath := filepath.Join(tmp, "udev", "99-logitech-g502x.rules")
+	cfgPath := filepath.Join(tmp, "config", "g-tux.conf")
+	udevPath := filepath.Join(tmp, "udev", "99-logitech-g-tux.rules")
 
 	if err := cmdInstall([]string{
 		"--bin-dir", binDir,
@@ -88,12 +88,12 @@ func TestInstallAndUninstallInTempDir(t *testing.T) {
 		t.Fatalf("cmdInstall failed: %v", err)
 	}
 
-	binInfo, err := os.Stat(filepath.Join(binDir, "g502x"))
+	binInfo, err := os.Stat(filepath.Join(binDir, "g-tux"))
 	if err != nil || (binInfo.Mode()&0o111) == 0 {
 		t.Fatalf("expected executable binary in %s, err=%v mode=%v", binDir, err, binInfo)
 	}
-	unitBytes, err := os.ReadFile(filepath.Join(unitDir, "g502x.service"))
-	if err != nil || !strings.Contains(string(unitBytes), filepath.Join(binDir, "g502x")) {
+	unitBytes, err := os.ReadFile(filepath.Join(unitDir, "g-tux.service"))
+	if err != nil || !strings.Contains(string(unitBytes), filepath.Join(binDir, "g-tux")) {
 		t.Fatalf("unexpected installed unit: %q err=%v", string(unitBytes), err)
 	}
 
@@ -136,7 +136,7 @@ func TestInstallAndUninstallInTempDir(t *testing.T) {
 		t.Fatalf("cmdInstall --udev-only failed: %v", err)
 	}
 	udevBytes, err := os.ReadFile(udevPath)
-	if err != nil || !bytes.Equal(udevBytes, g502x.UdevRules) {
+	if err != nil || !bytes.Equal(udevBytes, gtux.UdevRules) {
 		t.Fatalf("udev rules mismatch: err=%v", err)
 	}
 
@@ -144,10 +144,10 @@ func TestInstallAndUninstallInTempDir(t *testing.T) {
 	if err := cmdUninstall([]string{"--bin-dir", binDir, "--unit-dir", unitDir, "--no-systemd"}); err != nil {
 		t.Fatalf("cmdUninstall failed: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(binDir, "g502x")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(binDir, "g-tux")); !os.IsNotExist(err) {
 		t.Fatal("expected binary to be removed")
 	}
-	if _, err := os.Stat(filepath.Join(unitDir, "g502x.service")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(unitDir, "g-tux.service")); !os.IsNotExist(err) {
 		t.Fatal("expected unit to be removed")
 	}
 	if _, err := os.Stat(cfgPath); err != nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Command g502x is a zero-dependency HID++ 2.0 userspace driver, CLI, and RGB daemon for Logitech G502 X mice.
+// Command g-tux is a zero-dependency HID++ 2.0 userspace driver, CLI, and RGB daemon for Logitech G mice.
 package main
 
 import (
@@ -20,26 +20,26 @@ var version = "0.1.0"
 const officialManualURL = "https://www.logitech.com/assets/66193/g502-x-artanis-web-qsg.pdf"
 
 const udevHint = `Permission denied on HID++ hidraw device. Install the embedded udev rules and re-plug/trigger:
-  sudo g502x install --udev-only`
+  sudo g-tux install --udev-only`
 
 func printHelp(w io.Writer) {
-	fmt.Fprintf(w, `g502x %s — Logitech G502 X HID++ 2.0 driver (config-as-code)
+	fmt.Fprintf(w, `g-tux %s — Logitech G HID++ 2.0 driver (config-as-code)
 
-All device configuration is managed via ~/.config/logi/g502x.conf.
+All device configuration is managed via ~/.config/g-tux/g-tux.conf.
 
 Install:
   install     [--udev-only] [--force]   Install binary, systemd user service, and default config
   uninstall                             Remove installed binary and systemd user service
 
 Config-as-code:
-  init-config [--path PATH] [--force]   Write default ~/.config/logi/g502x.conf
-  apply       [--config PATH]           Apply RGB config from g502x.conf once
+  init-config [--path PATH] [--force]   Write default ~/.config/g-tux/g-tux.conf
+  apply       [--config PATH]           Apply RGB config from g-tux.conf once
   profile apply --slot N [--dry-run] [--yes]
-                                        Apply [profile.N.buttons/gshift] from g502x.conf
+                                        Apply [profile.N.buttons/gshift] from g-tux.conf
   daemon      [--config PATH] [--debug] Run profile-aware live RGB & thumb-button daemon
 
 Backups:
-  backup create [NAME] [--overwrite]    Save onboard flash, DPI, and g502x.conf snapshot
+  backup create [NAME] [--overwrite]    Save onboard flash, DPI, and g-tux.conf snapshot
   backup list                           List saved snapshots
   backup show   <NAME|PATH>             Validate and inspect a snapshot
   backup restore <NAME|PATH> [--dry-run] [--yes]
@@ -122,7 +122,7 @@ func main() {
 		printHelp(os.Stdout)
 		return
 	case "version", "--version", "-v":
-		fmt.Printf("g502x %s\n", version)
+		fmt.Printf("g-tux %s\n", version)
 		return
 	case "manual":
 		err = cmdManual(os.Args[2:])
@@ -153,7 +153,7 @@ func main() {
 	case "spy":
 		err = cmdSpy(os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (run `g502x --help`)", os.Args[1])
+		err = fmt.Errorf("unknown command %q (run `g-tux --help`)", os.Args[1])
 	}
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) {

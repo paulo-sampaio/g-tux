@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Package g502x embeds runtime assets (systemd unit, udev rules, default config) into the g502x binary.
-package g502x
+// Package gtux embeds runtime assets (systemd unit, udev rules, default config) into the g-tux binary.
+package gtux
 
 import _ "embed"
 
-//go:embed systemd/g502x.service
+//go:embed systemd/g-tux.service
 var SystemdService []byte
 
-//go:embed udev/99-logitech-g502x.rules
+//go:embed udev/99-logitech-g-tux.rules
 var UdevRules []byte
 
-//go:embed examples/g502x.conf
+//go:embed examples/g-tux.conf
 var DefaultConfig []byte

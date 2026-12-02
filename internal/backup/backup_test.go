@@ -87,7 +87,7 @@ func TestListAndRestoreDryRunAndSkipFlash(t *testing.T) {
 	}
 	snapPath := filepath.Join(bdir, "good.json")
 	writeTestSnapshot(t, snapPath, "good", false)
-	cfgPath := filepath.Join(tmp, "g502x.conf")
+	cfgPath := filepath.Join(tmp, "g-tux.conf")
 
 	listed, err := ListBackups(bdir)
 	if err != nil || len(listed) != 1 || listed[0].Name != "good" {

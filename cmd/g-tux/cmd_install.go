@@ -16,7 +16,7 @@ import (
 	"github.com/paulo-sampaio/g-tux/internal/config"
 )
 
-const defaultUdevPath = "/etc/udev/rules.d/99-logitech-g502x.rules"
+const defaultUdevPath = "/etc/udev/rules.d/99-logitech-g-tux.rules"
 
 func defaultBinDir() string {
 	home, err := os.UserHomeDir()
@@ -50,7 +50,7 @@ func copyFileAtomic(srcPath, dstPath string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dstPath), ".g502x-install-*")
+	tmp, err := os.CreateTemp(filepath.Dir(dstPath), ".g-tux-install-*")
 	if err != nil {
 		return err
 	}
@@ -82,12 +82,12 @@ func copyFileAtomic(srcPath, dstPath string, mode os.FileMode) error {
 
 func renderSystemdUnit(binDir string) []byte {
 	if binDir == defaultBinDir() {
-		return g502x.SystemdService
+		return gtux.SystemdService
 	}
-	execLine := fmt.Sprintf("ExecStart=%s daemon", filepath.Join(binDir, "g502x"))
+	execLine := fmt.Sprintf("ExecStart=%s daemon", filepath.Join(binDir, "g-tux"))
 	return bytes.Replace(
-		g502x.SystemdService,
-		[]byte("ExecStart=%h/.local/bin/g502x daemon"),
+		gtux.SystemdService,
+		[]byte("ExecStart=%h/.local/bin/g-tux daemon"),
 		[]byte(execLine),
 		1,
 	)
@@ -108,7 +108,7 @@ func cmdInstall(args []string) error {
 		if err := os.MkdirAll(filepath.Dir(*udevPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(*udevPath, g502x.UdevRules, 0o644); err != nil {
+		if err := os.WriteFile(*udevPath, gtux.UdevRules, 0o644); err != nil {
 			return err
 		}
 		fmt.Printf("Installed udev rules: %s\n", *udevPath)
@@ -128,7 +128,7 @@ func cmdInstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	dstBin := filepath.Join(*binDir, "g502x")
+	dstBin := filepath.Join(*binDir, "g-tux")
 	if err := copyFileAtomic(exePath, dstBin, 0o755); err != nil {
 		return fmt.Errorf("failed to install binary to %s: %w", dstBin, err)
 	}
@@ -137,7 +137,7 @@ func cmdInstall(args []string) error {
 	if err := os.MkdirAll(*unitDir, 0o755); err != nil {
 		return err
 	}
-	dstUnit := filepath.Join(*unitDir, "g502x.service")
+	dstUnit := filepath.Join(*unitDir, "g-tux.service")
 	if err := os.WriteFile(dstUnit, renderSystemdUnit(*binDir), 0o644); err != nil {
 		return fmt.Errorf("failed to install systemd unit to %s: %w", dstUnit, err)
 	}
@@ -148,7 +148,7 @@ func cmdInstall(args []string) error {
 		if err := os.MkdirAll(filepath.Dir(*cfgPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(*cfgPath, g502x.DefaultConfig, 0o644); err != nil {
+		if err := os.WriteFile(*cfgPath, gtux.DefaultConfig, 0o644); err != nil {
 			return fmt.Errorf("failed to write config %s: %w", *cfgPath, err)
 		}
 		fmt.Printf("Installed config:     %s\n", *cfgPath)
@@ -159,10 +159,10 @@ func cmdInstall(args []string) error {
 	if !*noSystemd {
 		if out, err := exec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "Note: systemctl --user daemon-reload failed: %v (%s)\n", err, strings.TrimSpace(string(out)))
-		} else if out, err := exec.Command("systemctl", "--user", "enable", "--now", "g502x.service").CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "Note: systemctl --user enable --now g502x.service failed: %v (%s)\n", err, strings.TrimSpace(string(out)))
+		} else if out, err := exec.Command("systemctl", "--user", "enable", "--now", "g-tux.service").CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "Note: systemctl --user enable --now g-tux.service failed: %v (%s)\n", err, strings.TrimSpace(string(out)))
 		} else {
-			fmt.Println("Enabled and started g502x.service.")
+			fmt.Println("Enabled and started g-tux.service.")
 		}
 	}
 
@@ -180,18 +180,18 @@ func cmdUninstall(args []string) error {
 	_ = fs.Parse(args)
 
 	if !*noSystemd {
-		_ = exec.Command("systemctl", "--user", "disable", "--now", "g502x.service").Run()
+		_ = exec.Command("systemctl", "--user", "disable", "--now", "g-tux.service").Run()
 		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
 	}
 
-	dstUnit := filepath.Join(*unitDir, "g502x.service")
+	dstUnit := filepath.Join(*unitDir, "g-tux.service")
 	if err := os.Remove(dstUnit); err == nil {
 		fmt.Printf("Removed unit:   %s\n", dstUnit)
 	}
-	dstBin := filepath.Join(*binDir, "g502x")
+	dstBin := filepath.Join(*binDir, "g-tux")
 	if err := os.Remove(dstBin); err == nil {
 		fmt.Printf("Removed binary: %s\n", dstBin)
 	}
-	fmt.Println("Preserved ~/.config/logi/g502x.conf and backups.")
+	fmt.Println("Preserved ~/.config/g-tux/g-tux.conf and backups.")
 	return nil
 }

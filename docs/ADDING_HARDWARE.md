@@ -11,7 +11,7 @@ This guide walks through adding support for a new Logitech G HID++ 2.0 mouse (wi
 make build
 ```
 
-All commands below assume `./bin/g502x` from the repository root.
+All commands below assume `./bin/g-tux` from the repository root.
 
 ---
 
@@ -40,15 +40,15 @@ Note whether the device is:
 
 ## Step 2: Register the USB PID and udev Rule (If Missing)
 
-Check whether the USB PID (lowercase 4-hex-digit string, e.g. `c099`) is already in `SupportedPIDs` in `internal/hidpp/hidpp.go` and in `udev/99-logitech-g502x.rules`.
+Check whether the USB PID (lowercase 4-hex-digit string, e.g. `c099`) is already in `SupportedPIDs` in `internal/hidpp/hidpp.go` and in `udev/99-logitech-g-tux.rules`.
 
 1. In `internal/hidpp/hidpp.go`:
    - Add the PID to `SupportedPIDs`.
    - If it is a direct wired mouse PID (not a wireless receiver), also add it to `WiredPIDs`.
-2. In `udev/99-logitech-g502x.rules`:
+2. In `udev/99-logitech-g-tux.rules`:
    - Add matching `SUBSYSTEM=="hidraw"` and `KERNEL=="hidraw*"` rules for the new `idProduct`.
-   - Note: `assets.go` embeds `udev/99-logitech-g502x.rules` directly into the `g502x` binary, so `make build` picks up changes automatically.
-3. Reload udev rules (or run `sudo ./bin/g502x install` / `udevadm`):
+   - Note: `assets.go` embeds `udev/99-logitech-g-tux.rules` directly into the `g-tux` binary, so `make build` picks up changes automatically.
+3. Reload udev rules (or run `sudo ./bin/g-tux install` / `udevadm`):
 
 ```bash
 sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw
@@ -62,13 +62,13 @@ make build
 
 ---
 
-## Step 3: Probe the Device (`g502x probe --json`)
+## Step 3: Probe the Device (`g-tux probe --json`)
 
 Verify the device is discovered and inspect its HID++ 2.0 feature table and firmware entities:
 
 ```bash
-./bin/g502x list
-./bin/g502x probe --json
+./bin/g-tux list
+./bin/g-tux probe --json
 ```
 
 If multiple devices are connected, pass `--device <hidrawN>` or `--dev-index <N>`.
@@ -90,13 +90,13 @@ From `probe --json`, record:
 Before changing any settings, take a backup of the mouse's onboard memory:
 
 ```bash
-./bin/g502x backup create before-test
+./bin/g-tux backup create before-test
 ```
 
 Next, capture button bitmasks interactively using `spy --map`:
 
 ```bash
-./bin/g502x spy --map
+./bin/g-tux spy --map
 ```
 
 Press each physical button one at a time and record:
@@ -106,9 +106,9 @@ Press each physical button one at a time and record:
 Then verify RGB zones and onboard profile metadata:
 
 ```bash
-./bin/g502x rgb zones
-./bin/g502x profile list
-./bin/g502x profile show --slot 1
+./bin/g-tux rgb zones
+./bin/g-tux profile list
+./bin/g-tux profile show --slot 1
 ```
 
 ---
@@ -158,7 +158,7 @@ Field notes:
 Most Logitech G HID++ 2.0 mice work out of the box with the existing `0x8100` profile parser and `0x8081`/`0x8071`/`0x8070` RGB backends:
 
 - **Onboard profile button offsets (`internal/profiles/profiles.go`)**:
-  - `g502x profile list` / `profile show --slot 1` reports `format_id` from `ProfileDescription`.
+  - `g-tux profile list` / `profile show --slot 1` reports `format_id` from `ProfileDescription`.
   - If your mouse uses a `format_id` whose primary or G-Shift button table offsets differ from `LayoutForFormat(formatID byte, names []string)`, add a `case` for that `formatID` in `LayoutForFormat` with the verified `PrimaryOffset` and `GShiftOffset`.
 - **RGB lighting (`internal/rgb/rgb.go`)**:
   - `AutoSelectBackend` probes `0x8081`, `0x8071`, and `0x8070` automatically.
@@ -167,9 +167,9 @@ Most Logitech G HID++ 2.0 mice work out of the box with the existing `0x8100` pr
 Verify profile parsing and dry-run application without writing to flash:
 
 ```bash
-./bin/g502x profile list
-./bin/g502x profile show --slot 1
-./bin/g502x profile apply --slot 1 --dry-run
+./bin/g-tux profile list
+./bin/g-tux profile show --slot 1
+./bin/g-tux profile apply --slot 1 --dry-run
 ```
 
 ---
@@ -187,8 +187,8 @@ make fmt && make vet && make test && make build
 ### Pull Request Checklist
 
 - [ ] USB PID added to `SupportedPIDs` (and `WiredPIDs` if wired) in `internal/hidpp/hidpp.go`
-- [ ] udev rule added to `udev/99-logitech-g502x.rules` (if new USB PID)
+- [ ] udev rule added to `udev/99-logitech-g-tux.rules` (if new USB PID)
 - [ ] `DeviceSpec` added to `AllSpecs` in `internal/devices/registry.go`
-- [ ] `g502x probe --json`, `g502x rgb zones`, `g502x profile list`, `g502x profile show --slot 1`, and `g502x profile apply --slot 1 --dry-run` verified on real hardware
+- [ ] `g-tux probe --json`, `g-tux rgb zones`, `g-tux profile list`, `g-tux profile show --slot 1`, and `g-tux profile apply --slot 1 --dry-run` verified on real hardware
 - [ ] Unit tests added and `make fmt && make vet && make test && make build` passes cleanly
 - [ ] No personal/local file paths or backup binaries committed

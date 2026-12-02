@@ -126,7 +126,7 @@ func applyProfileRemaps(
 
 func cmdProfile(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: g502x profile <list|show|apply> [options]")
+		return errors.New("usage: g-tux profile <list|show|apply> [options]")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("profile "+sub, flag.ExitOnError)
@@ -220,7 +220,7 @@ func cmdProfile(args []string) error {
 		}
 		return applyProfileRemaps(dev, devIdx, feat.Index, *slot, pCfg.Buttons, pCfg.GShift, *bdir, *cfgPath, *dryRun, *yes)
 	case "switch", "remap":
-		return fmt.Errorf("imperative `profile %s` is disabled (config-as-code); edit ~/.config/logi/g502x.conf and run `g502x profile apply --slot %d --yes`", sub, *slot)
+		return fmt.Errorf("imperative `profile %s` is disabled (config-as-code); edit ~/.config/g-tux/g-tux.conf and run `g-tux profile apply --slot %d --yes`", sub, *slot)
 	default:
 		return fmt.Errorf("unknown profile subcommand %q", sub)
 	}

@@ -31,7 +31,7 @@ func TestParseDefaultConfigTOML(t *testing.T) {
 
 func TestCustomOverridesAndRoundTrip(t *testing.T) {
 	tmp := t.TempDir()
-	p := filepath.Join(tmp, "g502x.conf")
+	p := filepath.Join(tmp, "g-tux.conf")
 	if err := WriteDefault(p, false); err != nil {
 		t.Fatalf("WriteDefault failed: %v", err)
 	}

@@ -15,6 +15,6 @@ https://github.com/paulo-sampaio/g-tux/security/advisories/new
 
 ## Security Model Notes
 
-- **`sudo g502x install --udev-only`**: Writes `udev/99-logitech-g502x.rules` to `/etc/udev/rules.d/` so local users (`uaccess` / `plugdev`) can access Logitech HID++ `hidraw` devices without running the daemon as root.
-- **Unprivileged runtime**: `g502x` and its systemd user service run unprivileged as the user.
-- **No network access**: `g502x` makes zero network calls; `g502x manual` only invokes `xdg-open` on the official Logitech quick-start PDF URL.
+- **`sudo g-tux install --udev-only`**: Writes `udev/99-logitech-g-tux.rules` to `/etc/udev/rules.d/` so local users (`uaccess` / `plugdev`) can access Logitech HID++ `hidraw` devices without running the daemon as root.
+- **Unprivileged runtime**: `g-tux` and its systemd user service run unprivileged as the user.
+- **No network access**: `g-tux` makes zero network calls; `g-tux manual` only invokes `xdg-open` on the official Logitech quick-start PDF URL.

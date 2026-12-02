@@ -230,11 +230,11 @@ func cmdDPI(args []string) error {
 
 func cmdRGB(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: g502x rgb zones (to change RGB, edit ~/.config/logi/g502x.conf and run `g502x apply` or `g502x daemon`)")
+		return errors.New("usage: g-tux rgb zones (to change RGB, edit ~/.config/g-tux/g-tux.conf and run `g-tux apply` or `g-tux daemon`)")
 	}
 	sub := args[0]
 	if sub != "zones" {
-		return fmt.Errorf("imperative `rgb %s` is disabled (config-as-code); edit ~/.config/logi/g502x.conf and run `g502x apply` or `g502x daemon`", sub)
+		return fmt.Errorf("imperative `rgb %s` is disabled (config-as-code); edit ~/.config/g-tux/g-tux.conf and run `g-tux apply` or `g-tux daemon`", sub)
 	}
 	fs := flag.NewFlagSet("rgb zones", flag.ExitOnError)
 	devPath := fs.String("device", "", "Path to hidraw device")

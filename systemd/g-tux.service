@@ -1,5 +1,5 @@
 [Unit]
-Description=Logitech G502 X Plus RGB & Battery Daemon
+Description=g-tux — Logitech G HID++ 2.0 RGB & Battery Daemon
 After=graphical-session.target
 
 [Service]
@@ -8,7 +8,7 @@ Environment=GOMAXPROCS=1
 Environment=GOMEMLIMIT=4MiB
 Environment=GOGC=20
 MemoryMax=16M
-ExecStart=%h/.local/bin/g502x daemon
+ExecStart=%h/.local/bin/g-tux daemon
 Restart=on-failure
 RestartSec=3
 

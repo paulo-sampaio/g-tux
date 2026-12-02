@@ -1,9 +1,9 @@
-# g502x
+# g-tux
 
 Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and systemd daemon for **Logitech G502 X** mice on Linux.
 
 - **Zero runtime dependencies**: single static `2.5 MiB` Go binary (`~4.6 MiB` RSS, `~0.1%–0.5%` CPU).
-- **Config-as-code**: all RGB lighting, thumb-button triggers, and onboard button remaps live in `~/.config/logi/g502x.conf` (TOML).
+- **Config-as-code**: all RGB lighting, thumb-button triggers, and onboard button remaps live in `~/.config/g-tux/g-tux.conf` (TOML).
 - **Per-LED RGB (`0x8081`)**: `solid`, `per_led` (all 9 addressable zones), gamma-corrected `breathing`, `off`, and on-demand `battery` gauge (1 LED per 10%, red blink below 10%).
 - **Profile-aware daemon**: keep Profile 1 stock and auto-activate your settings when switching to Profile 2 (e.g. via the G9 button).
 - **Safe onboard remapping & backups (`0x8100`)**: remap primary + G-Shift buttons with `--dry-run`, CRC-16/CCITT verification, and automatic `pre-remap-*` / `pre-restore-*` snapshots.
@@ -25,39 +25,39 @@ Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and system
 
 ## Install
 
-Everything (systemd user unit, udev rules, and default config) is embedded inside the single `g502x` binary:
+Everything (systemd user unit, udev rules, and default config) is embedded inside the single `g-tux` binary:
 
 ```bash
-git clone https://github.com/paulo-sampaio/g-tux g502x
-cd g502x
+git clone https://github.com/paulo-sampaio/g-tux
+cd g-tux
 make build
-./bin/g502x install
+./bin/g-tux install
 ```
 
-`g502x install` installs `~/.local/bin/g502x`, `~/.config/systemd/user/g502x.service`, `~/.config/logi/g502x.conf` (if missing), and enables/starts `g502x.service`.
+`g-tux install` installs `~/.local/bin/g-tux`, `~/.config/systemd/user/g-tux.service`, `~/.config/g-tux/g-tux.conf` (if missing), and enables/starts `g-tux.service`.
 
 If `/dev/hidraw*` permissions are missing, install the embedded udev rules:
 
 ```bash
-sudo ~/.local/bin/g502x install --udev-only
+sudo ~/.local/bin/g-tux install --udev-only
 ```
 
 Verify permissions and daemon logs:
 
 ```bash
-g502x list
-journalctl --user -u g502x.service -f
+g-tux list
+journalctl --user -u g-tux.service -f
 ```
 
-To uninstall the binary and service (preserving `~/.config/logi/g502x.conf` and backups):
+To uninstall the binary and service (preserving `~/.config/g-tux/g-tux.conf` and backups):
 
 ```bash
-g502x uninstall
+g-tux uninstall
 ```
 
-## Configuration (`~/.config/logi/g502x.conf`)
+## Configuration (`~/.config/g-tux/g-tux.conf`)
 
-See [examples/g502x.conf](examples/g502x.conf) for a full commented template. The daemon hot-reloads `~/.config/logi/g502x.conf` automatically when saved.
+See [examples/g-tux.conf](examples/g-tux.conf) for a full commented template. The daemon hot-reloads `~/.config/g-tux/g-tux.conf` automatically when saved.
 
 ### `[rgb]`
 - `mode`: `"solid"`, `"breathing"`, `"per_led"`, `"battery"`, `"off"`
@@ -91,45 +91,45 @@ Supported actions:
 Preview and flash to onboard memory:
 
 ```bash
-g502x profile apply --slot 2 --dry-run
-g502x profile apply --slot 2 --yes
+g-tux profile apply --slot 2 --dry-run
+g-tux profile apply --slot 2 --yes
 ```
 
 ## CLI Reference
 
 ```bash
 # Docs & version
-g502x --help
-g502x --version
-g502x manual            # Opens official Logitech G502 X manual PDF
+g-tux --help
+g-tux --version
+g-tux manual            # Opens official Logitech G502 X manual PDF
 
 # Config-as-code
-g502x init-config
-g502x apply
-g502x profile apply --slot 2 --yes
-g502x daemon [--debug]
+g-tux init-config
+g-tux apply
+g-tux profile apply --slot 2 --yes
+g-tux daemon [--debug]
 
 # Backups & restore (flags before positional name)
-g502x backup create factory
-g502x backup list
-g502x backup show factory
-g502x backup restore --dry-run factory
-g502x backup restore --yes factory
+g-tux backup create factory
+g-tux backup list
+g-tux backup show factory
+g-tux backup restore --dry-run factory
+g-tux backup restore --yes factory
 
 # Read-only inspection
-g502x list
-g502x probe --json
-g502x battery
-g502x dpi
-g502x rgb zones
-g502x profile list
-g502x profile show --slot 2
-g502x spy [--map]
+g-tux list
+g-tux probe --json
+g-tux battery
+g-tux dpi
+g-tux rgb zones
+g-tux profile list
+g-tux profile show --slot 2
+g-tux spy [--map]
 ```
 
 ## Official Hardware Manual
 
-- [Logitech G502 X Quick Start Guide (PDF)](https://www.logitech.com/assets/66193/g502-x-artanis-web-qsg.pdf) (or run `g502x manual`)
+- [Logitech G502 X Quick Start Guide (PDF)](https://www.logitech.com/assets/66193/g502-x-artanis-web-qsg.pdf) (or run `g-tux manual`)
 
 ## Contributing
 

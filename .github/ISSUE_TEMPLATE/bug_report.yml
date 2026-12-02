@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or unexpected behavior in g502x
+description: Report a bug or unexpected behavior in g-tux
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -29,22 +29,22 @@ body:
   - type: input
     id: version
     attributes:
-      label: g502x version
-      description: Output of `g502x version`
-      placeholder: "g502x 0.1.0"
+      label: g-tux version
+      description: Output of `g-tux version`
+      placeholder: "g-tux 0.1.0"
     validations:
       required: true
 
   - type: textarea
     id: list_output
     attributes:
-      label: "`g502x list` output"
+      label: "`g-tux list` output"
       render: shell
 
   - type: textarea
     id: probe_output
     attributes:
-      label: "`g502x probe --json` output"
+      label: "`g-tux probe --json` output"
       render: json
 
   - type: input

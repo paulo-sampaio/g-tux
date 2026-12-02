@@ -1,4 +1,4 @@
-# Contributing to g502x
+# Contributing to g-tux
 
 Thank you for contributing! This project intentionally uses **zero external runtime or Go module dependencies** to stay tiny, fast, and easy to audit.
 
@@ -8,18 +8,18 @@ Thank you for contributing! This project intentionally uses **zero external runt
 make fmt     # Format with gofmt -s
 make vet     # Run go vet ./...
 make test    # Run go test -v -race ./...
-make build   # Build static binary bin/g502x
+make build   # Build static binary bin/g-tux
 ```
 
 All pull requests must pass `gofmt -s -l .`, `go vet ./...`, and `go test -race ./...` cleanly.
 
 ## Architecture
 
-- `cmd/g502x/` — CLI entrypoint and config-as-code subcommands
+- `cmd/g-tux/` — CLI entrypoint and config-as-code subcommands
 - `internal/hidpp/` — Low-level Linux `hidraw` + `select(2)` HID++ 2.0/4.2 transport
 - `internal/rgb/` — `0x8081` (`PerKeyLightingV2`) framing, gamma breathing, battery gauge, and `0x8110` button masks
 - `internal/profiles/` — `0x8100` (`OnboardProfiles`, format 5) sector read/write, binding codec, and CRC-16/CCITT
-- `internal/config/` — Zero-dependency TOML parser for `~/.config/logi/g502x.conf`
+- `internal/config/` — Zero-dependency TOML parser for `~/.config/g-tux/g-tux.conf`
 - `internal/backup/` — Named JSON snapshot backup and restore
 - `internal/daemon/` — Profile-aware RGB and thumb-button event loop
 
@@ -29,15 +29,15 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md) for verified wire-level HID++ protocol 
 
 See the step-by-step guide in [docs/ADDING_HARDWARE.md](docs/ADDING_HARDWARE.md). Summary:
 
-1. Add its USB wired/receiver PID (if not already listed) to `SupportedPIDs` in `internal/hidpp/hidpp.go` and `udev/99-logitech-g502x.rules`.
+1. Add its USB wired/receiver PID (if not already listed) to `SupportedPIDs` in `internal/hidpp/hidpp.go` and `udev/99-logitech-g-tux.rules`.
 2. Add a `DeviceSpec` entry in `internal/devices/registry.go` with its `NameSubstrings`, `WiredPIDs` / `WirelessPIDs`, `ButtonNames`, and optional `SpyBitMap`.
-3. Run `g502x probe --json` and `g502x spy --map` to verify its RGB backend (`0x8081` / `0x8071` / `0x8070`) and button bitmask.
+3. Run `g-tux probe --json` and `g-tux spy --map` to verify its RGB backend (`0x8081` / `0x8071` / `0x8070`) and button bitmask.
 
 ## Reporting Hardware Issues
 
 If your G502 X variant or firmware behaves differently, please include the output of:
 
 ```bash
-g502x list
-g502x probe --json
+g-tux list
+g-tux probe --json
 ```

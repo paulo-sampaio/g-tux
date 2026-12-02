@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Package backup manages named JSON snapshots of onboard flash sectors, DPI, and g502x.conf.
+// Package backup manages named JSON snapshots of onboard flash sectors, DPI, and g-tux.conf.
 package backup
 
 import (
@@ -21,13 +21,13 @@ import (
 
 var validNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// DefaultBackupDir returns ~/.config/logi/backups.
+// DefaultBackupDir returns ~/.config/g-tux/backups.
 func DefaultBackupDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return ".config/logi/backups"
+		return ".config/g-tux/backups"
 	}
-	return filepath.Join(home, ".config", "logi", "backups")
+	return filepath.Join(home, ".config", "g-tux", "backups")
 }
 
 // Snapshot matches the JSON snapshot schema shared with the Python CLI.
@@ -79,7 +79,7 @@ func SanitizeSnapshotName(name string) (string, error) {
 	return cleaned, nil
 }
 
-// CreateBackup captures onboard flash sectors, active mode/profile, DPI, and g502x.conf.
+// CreateBackup captures onboard flash sectors, active mode/profile, DPI, and g-tux.conf.
 func CreateBackup(dev *hidpp.Device, devIdx byte, name, backupDir, configPath string, overwrite bool) (string, error) {
 	var safeName string
 	if name == "" {
@@ -281,7 +281,7 @@ func ListBackups(backupDir string) ([]Summary, error) {
 	return items, nil
 }
 
-// RestoreBackup validates and restores a snapshot to onboard flash and/or g502x.conf.
+// RestoreBackup validates and restores a snapshot to onboard flash and/or g-tux.conf.
 func RestoreBackup(dev *hidpp.Device, devIdx byte, snapshotPath, backupDir, configPath string, skipFlash, skipConfig, dryRun bool) (RestorePlan, error) {
 	snap, err := LoadBackup(snapshotPath)
 	if err != nil {

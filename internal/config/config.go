@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Package config parses ~/.config/logi/g502x.conf (TOML) with zero external dependencies.
+// Package config parses ~/.config/g-tux/g-tux.conf (TOML) with zero external dependencies.
 package config
 
 import (
@@ -23,8 +23,8 @@ var ValidRGBModes = map[string]bool{
 }
 
 // DefaultConfigTOML is the default commented configuration written by init-config.
-const DefaultConfigTOML = `# Logitech G502 X Plus configuration (~/.config/logi/g502x.conf)
-# Reloaded automatically by g502x daemon.
+const DefaultConfigTOML = `# Logitech G502 X Plus configuration (~/.config/g-tux/g-tux.conf)
+# Reloaded automatically by g-tux daemon.
 
 [rgb]
 # Normal RGB mode: "solid", "breathing", "per_led", "battery", "off"
@@ -57,7 +57,7 @@ critical_threshold = 10
 
 [daemon]
 # Only apply custom RGB when one of these onboard profiles is active (empty [] = all profiles).
-# Keep Profile 1 stock and switch to Profile 2 (G9 button or g502x profile switch 2) to enable custom RGB.
+# Keep Profile 1 stock and switch to Profile 2 (G9 button) to enable custom RGB.
 active_profiles = [2]
 battery_poll_seconds = 60
 fps = 30
@@ -65,7 +65,7 @@ fps = 30
 # device = "/dev/hidraw6"
 # dev_index = 1
 
-# Optional onboard button remaps applied via: g502x profile apply --slot 2 --yes
+# Optional onboard button remaps applied via: g-tux profile apply --slot 2 --yes
 # [profile.2.buttons]
 # dpi_up = "play_pause"
 # dpi_down = "ctrl+c"
@@ -107,13 +107,13 @@ type AppConfig struct {
 	Profiles map[int]ProfileRemapConfig
 }
 
-// DefaultConfigPath returns ~/.config/logi/g502x.conf.
+// DefaultConfigPath returns ~/.config/g-tux/g-tux.conf.
 func DefaultConfigPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return ".config/logi/g502x.conf"
+		return ".config/g-tux/g-tux.conf"
 	}
-	return filepath.Join(home, ".config", "logi", "g502x.conf")
+	return filepath.Join(home, ".config", "g-tux", "g-tux.conf")
 }
 
 // Default returns the default AppConfig.

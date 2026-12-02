@@ -16,7 +16,7 @@ import (
 
 func cmdBackup(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: g502x backup <create|list|show|restore> [options]")
+		return errors.New("usage: g-tux backup <create|list|show|restore> [options]")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("backup "+sub, flag.ExitOnError)
@@ -26,7 +26,7 @@ func cmdBackup(args []string) error {
 	cfgPath := fs.String("config", config.DefaultConfigPath(), "Config path")
 	overwrite := fs.Bool("overwrite", false, "Overwrite existing snapshot")
 	skipFlash := fs.Bool("skip-flash", false, "Do not write onboard flash")
-	skipConfig := fs.Bool("skip-config", false, "Do not overwrite g502x.conf")
+	skipConfig := fs.Bool("skip-config", false, "Do not overwrite g-tux.conf")
 	dryRun := fs.Bool("dry-run", false, "Validate and print restore plan only")
 	yes := fs.Bool("yes", false, "Confirm flashing onboard memory / config")
 	_ = fs.Parse(args[1:])

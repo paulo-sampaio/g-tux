@@ -34,7 +34,7 @@ body:
   - type: textarea
     id: probe
     attributes:
-      label: "`g502x probe --json` output"
+      label: "`g-tux probe --json` output"
       description: See docs/ADDING_HARDWARE.md for details.
       render: json
     validations:
@@ -43,6 +43,6 @@ body:
   - type: textarea
     id: spy
     attributes:
-      label: "`g502x spy --map` output (optional)"
+      label: "`g-tux spy --map` output (optional)"
       description: Button bitmask mapping if you ran interactive mapping.
       render: shell
