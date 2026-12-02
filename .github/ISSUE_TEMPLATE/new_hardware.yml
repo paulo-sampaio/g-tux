@@ -1,0 +1,48 @@
+name: New Mouse Support Request
+description: Request support for another Logitech G HID++ 2.0 mouse
+title: "[Hardware]: "
+labels: ["hardware"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Mouse Model
+      placeholder: "Logitech G Pro X Superlight 2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection Type
+      options:
+        - Wired USB
+        - Lightspeed Receiver
+        - PowerPlay
+        - Both Wired and Wireless
+    validations:
+      required: true
+
+  - type: textarea
+    id: lsusb
+    attributes:
+      label: "`lsusb | grep -i logitech` output"
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: probe
+    attributes:
+      label: "`g502x probe --json` output"
+      description: See docs/ADDING_HARDWARE.md for details.
+      render: json
+    validations:
+      required: true
+
+  - type: textarea
+    id: spy
+    attributes:
+      label: "`g502x spy --map` output (optional)"
+      description: Button bitmask mapping if you ran interactive mapping.
+      render: shell

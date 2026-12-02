@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in g502x
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A clear description of what went wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Commands or configuration used to trigger the issue.
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: g502x version
+      description: Output of `g502x version`
+      placeholder: "g502x 0.1.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: list_output
+    attributes:
+      label: "`g502x list` output"
+      render: shell
+
+  - type: textarea
+    id: probe_output
+    attributes:
+      label: "`g502x probe --json` output"
+      render: json
+
+  - type: input
+    id: os_kernel
+    attributes:
+      label: OS & Kernel
+      description: e.g. Debian 13 (Trixie), output of `uname -r`
+    validations:
+      required: true
