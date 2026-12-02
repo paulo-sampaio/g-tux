@@ -78,33 +78,46 @@ func cmdManual(args []string) error {
 	return nil
 }
 
-func selectDevice(devicePath string, devIndex int) (string, byte, error) {
-	devices, err := hidpp.DiscoverDevices("", "")
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string {
+	return e.msg
+}
+
+func selectDevice(devicePath string, devIndex int) (path, usbPID string, devIdx byte, err error) {
+	hidrawList, err := hidpp.DiscoverDevices("", "")
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
 	if devicePath != "" {
-		if devIndex >= 0 {
-			return devicePath, byte(devIndex), nil
-		}
-		for _, d := range devices {
-			if d.Path == devicePath && hidpp.WiredPIDs[d.PID] {
-				return devicePath, 0xFF, nil
+		for _, d := range hidrawList {
+			if d.Path == devicePath {
+				usbPID = d.PID
+				break
 			}
 		}
-		return devicePath, 1, nil
+		if devIndex >= 0 {
+			return devicePath, usbPID, byte(devIndex), nil
+		}
+		if hidpp.WiredPIDs[usbPID] {
+			return devicePath, usbPID, 0xFF, nil
+		}
+		return devicePath, usbPID, 1, nil
 	}
-	if len(devices) == 0 {
-		return "", 0, errors.New("no supported Logitech G502 X or Lightspeed Receiver hidraw devices found")
+	if len(hidrawList) == 0 {
+		return "", "", 0, errors.New("no supported Logitech G or Lightspeed Receiver hidraw devices found")
 	}
-	target := devices[0]
+	target := hidrawList[0]
 	idx := byte(1)
 	if devIndex >= 0 {
 		idx = byte(devIndex)
 	} else if hidpp.WiredPIDs[target.PID] {
 		idx = 0xFF
 	}
-	return target.Path, idx, nil
+	return target.Path, target.PID, idx, nil
 }
 
 func makeRGBBackend(dev *hidpp.Device, devIdx byte) (rgb.Backend, error) {
@@ -156,6 +169,13 @@ func main() {
 		err = fmt.Errorf("unknown command %q (run `g-tux --help`)", os.Args[1])
 	}
 	if err != nil {
+		var ee *exitError
+		if errors.As(err, &ee) {
+			if ee.msg != "" {
+				fmt.Fprintln(os.Stderr, ee.msg)
+			}
+			os.Exit(ee.code)
+		}
 		if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) {
 			fmt.Fprintln(os.Stderr, udevHint)
 		} else {

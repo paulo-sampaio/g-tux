@@ -109,7 +109,7 @@ func CreateBackup(dev *hidpp.Device, devIdx byte, name, backupDir, configPath st
 		return "", errors.New("OnboardProfiles (0x8100) feature not supported by device")
 	}
 
-	deviceName := "Logitech G502 X"
+	deviceName := "Logitech G Mouse"
 	if feat0005, err := dev.GetFeature(devIdx, 0x0005); err == nil && feat0005 != nil {
 		if dn, err := dev.GetDeviceName(devIdx, feat0005.Index); err == nil && dn != "" {
 			deviceName = dn

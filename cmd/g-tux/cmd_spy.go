@@ -15,9 +15,27 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/paulo-sampaio/g-tux/internal/devices"
 	"github.com/paulo-sampaio/g-tux/internal/hidpp"
 	"github.com/paulo-sampaio/g-tux/internal/rgb"
 )
+
+var spyButtonLabels = map[string]string{
+	"left":          "Left Click",
+	"right":         "Right Click",
+	"middle":        "Middle Click (wheel press)",
+	"back":          "Back (rear thumb button, G4)",
+	"forward":       "Forward (upper thumb button, G5)",
+	"dpi_shift":     "DPI Shift (big front thumb paddle)",
+	"dpi_down":      "DPI Down (G7, front-left index button)",
+	"dpi_up":        "DPI Up (G8, back-left index button)",
+	"dpi_cycle":     "DPI Cycle",
+	"profile_cycle": "Profile Cycle (G9, behind wheel toggle)",
+	"wheel_left":    "Scroll Wheel Tilt Left",
+	"wheel_right":   "Scroll Wheel Tilt Right",
+	"right_back":    "Right Side Back",
+	"right_forward": "Right Side Forward",
+}
 
 func cmdSpy(args []string) error {
 	fs := flag.NewFlagSet("spy", flag.ExitOnError)
@@ -27,7 +45,7 @@ func cmdSpy(args []string) error {
 	outPath := fs.String("out", "button_map.json", "Output JSON path for --map")
 	_ = fs.Parse(args)
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, usbPID, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -68,6 +86,24 @@ func cmdSpy(args []string) error {
 	}
 	defer dev.Close()
 
+	var devName string
+	var wpid uint16
+	if f0005, err := dev.GetFeature(devIdx, 0x0005); err == nil && f0005 != nil {
+		devName, _ = dev.GetDeviceName(devIdx, f0005.Index)
+	}
+	if f0003, err := dev.GetFeature(devIdx, 0x0003); err == nil && f0003 != nil {
+		if fw, err := dev.GetFirmwareInfo(devIdx, f0003.Index); err == nil {
+			wpid = hidpp.WirelessPID(fw)
+		}
+	}
+	spec := devices.Lookup(devName, usbPID, wpid, 0)
+	if len(spec.SpyBitMap) > 0 {
+		bitToName = make(map[int]string, len(spec.SpyBitMap))
+		for k, v := range spec.SpyBitMap {
+			bitToName[v] = k
+		}
+	}
+
 	feat, err := dev.GetFeature(devIdx, 0x8110)
 	if err != nil || feat == nil {
 		return errors.New("MouseButtonSpy (0x8110) feature not supported by device")
@@ -78,10 +114,12 @@ func cmdSpy(args []string) error {
 	}
 	defer func() { _ = dev.StopButtonSpy(devIdx, featIdx) }()
 
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
 	if !*doMap {
 		fmt.Println("Listening for mouse button events (Ctrl+C to stop)...")
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 		for {
 			select {
 			case <-sigCh:
@@ -92,18 +130,14 @@ func cmdSpy(args []string) error {
 		}
 	}
 
-	prompts := []struct{ key, label string }{
-		{"left", "Left Click"},
-		{"right", "Right Click"},
-		{"middle", "Middle Click (wheel press)"},
-		{"back", "Back (rear thumb button, G4)"},
-		{"forward", "Forward (upper thumb button, G5)"},
-		{"dpi_shift", "DPI Shift (big front thumb paddle)"},
-		{"dpi_down", "DPI Down (G7, front-left index button)"},
-		{"dpi_up", "DPI Up (G8, back-left index button)"},
-		{"profile_cycle", "Profile Cycle (G9, behind wheel toggle)"},
-		{"wheel_left", "Scroll Wheel Tilt Left"},
-		{"wheel_right", "Scroll Wheel Tilt Right"},
+	type prompt struct{ key, label string }
+	prompts := make([]prompt, 0, len(spec.ButtonNames))
+	for _, key := range spec.ButtonNames {
+		label := spyButtonLabels[key]
+		if label == "" {
+			label = key
+		}
+		prompts = append(prompts, prompt{key: key, label: label})
 	}
 
 	stdinLines := make(chan string, 1)
@@ -126,6 +160,9 @@ func cmdSpy(args []string) error {
 		fmt.Printf("Press [%s] ... ", p.label)
 		for {
 			select {
+			case <-sigCh:
+				fmt.Println("\naborted")
+				return nil
 			case <-stdinLines:
 				fmt.Println("skipped")
 				goto nextPrompt

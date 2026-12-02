@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 	"github.com/paulo-sampaio/g-tux/internal/profiles"
 )
 
-func resolveProfileLayout(dev *hidpp.Device, devIdx, feat8100 byte) (profiles.ProfileDescription, profiles.ProfileLayout, error) {
+func resolveProfileLayout(dev *hidpp.Device, devIdx, feat8100 byte, usbPID string) (profiles.ProfileDescription, profiles.ProfileLayout, error) {
 	desc, err := profiles.GetDescription(dev, devIdx, feat8100)
 	if err != nil {
 		return profiles.ProfileDescription{}, profiles.ProfileLayout{}, err
@@ -33,7 +32,7 @@ func resolveProfileLayout(dev *hidpp.Device, devIdx, feat8100 byte) (profiles.Pr
 			wpid = hidpp.WirelessPID(fw)
 		}
 	}
-	spec := devices.Lookup(devName, "", wpid, desc.ButtonCount)
+	spec := devices.Lookup(devName, usbPID, wpid, desc.ButtonCount)
 	layout := profiles.LayoutForFormat(desc.ProfileFormatID, spec.ButtonNames)
 	return desc, layout, nil
 }
@@ -41,6 +40,7 @@ func resolveProfileLayout(dev *hidpp.Device, devIdx, feat8100 byte) (profiles.Pr
 func applyProfileRemaps(
 	dev *hidpp.Device,
 	devIdx, featIdx byte,
+	usbPID string,
 	slot int,
 	primary, gshift map[string]string,
 	backupDir, cfgPath string,
@@ -52,7 +52,7 @@ func applyProfileRemaps(
 	if len(primary) == 0 && len(gshift) == 0 {
 		return errors.New("no button remaps specified")
 	}
-	desc, layout, err := resolveProfileLayout(dev, devIdx, featIdx)
+	desc, layout, err := resolveProfileLayout(dev, devIdx, featIdx, usbPID)
 	if err != nil {
 		return err
 	}
@@ -105,8 +105,10 @@ func applyProfileRemaps(
 			fmt.Println("Note: Profile 1 is your stock profile (use --slot 2 to keep Profile 1 untouched).")
 		}
 		if !dryRun && !yes {
-			fmt.Println("Pass --yes to flash onboard memory (a pre-remap safety backup will be created first).")
-			os.Exit(1)
+			return &exitError{
+				code: 1,
+				msg:  "Pass --yes to flash onboard memory (a pre-remap safety backup will be created first).",
+			}
 		}
 		return nil
 	}
@@ -139,7 +141,7 @@ func cmdProfile(args []string) error {
 	yes := fs.Bool("yes", false, "Confirm flashing onboard memory")
 	_ = fs.Parse(args[1:])
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, usbPID, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -160,7 +162,11 @@ func cmdProfile(args []string) error {
 		if err != nil {
 			return err
 		}
-		dirRaw, err := profiles.ReadSector(dev, devIdx, feat.Index, 0, 64)
+		desc, err := profiles.GetDescription(dev, devIdx, feat.Index)
+		if err != nil {
+			return err
+		}
+		dirRaw, err := profiles.ReadSector(dev, devIdx, feat.Index, 0, desc.SectorSize)
 		if err != nil {
 			return err
 		}
@@ -178,7 +184,7 @@ func cmdProfile(args []string) error {
 			fmt.Printf("%sProfile %d (sector %d): %s%s\n", marker, entry.Slot, entry.Sector, state, activeTag)
 		}
 	case "show":
-		desc, layout, err := resolveProfileLayout(dev, devIdx, feat.Index)
+		desc, layout, err := resolveProfileLayout(dev, devIdx, feat.Index, usbPID)
 		if err != nil {
 			return err
 		}
@@ -218,7 +224,7 @@ func cmdProfile(args []string) error {
 		if !ok || (len(pCfg.Buttons) == 0 && len(pCfg.GShift) == 0) {
 			return fmt.Errorf("no [profile.%d.buttons] or [profile.%d.gshift] remaps found in %s", *slot, *slot, *cfgPath)
 		}
-		return applyProfileRemaps(dev, devIdx, feat.Index, *slot, pCfg.Buttons, pCfg.GShift, *bdir, *cfgPath, *dryRun, *yes)
+		return applyProfileRemaps(dev, devIdx, feat.Index, usbPID, *slot, pCfg.Buttons, pCfg.GShift, *bdir, *cfgPath, *dryRun, *yes)
 	case "switch", "remap":
 		return fmt.Errorf("imperative `profile %s` is disabled (config-as-code); edit ~/.config/g-tux/g-tux.conf and run `g-tux profile apply --slot %d --yes`", sub, *slot)
 	default:

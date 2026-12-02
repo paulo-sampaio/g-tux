@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/paulo-sampaio/g-tux/internal/backup"
 	"github.com/paulo-sampaio/g-tux/internal/config"
@@ -37,7 +36,7 @@ func cmdBackup(args []string) error {
 		if fs.NArg() > 0 {
 			name = fs.Arg(0)
 		}
-		path, devIdx, err := selectDevice(*devPath, *devIndex)
+		path, _, devIdx, err := selectDevice(*devPath, *devIndex)
 		if err != nil {
 			return err
 		}
@@ -105,15 +104,17 @@ func cmdBackup(args []string) error {
 			enc, _ := json.MarshalIndent(plan, "", "  ")
 			fmt.Println(string(enc))
 			if !*dryRun && !*yes {
-				fmt.Println("\nPass --yes to execute restore (a pre-restore safety backup will be created first).")
-				os.Exit(1)
+				return &exitError{
+					code: 1,
+					msg:  "\nPass --yes to execute restore (a pre-restore safety backup will be created first).",
+				}
 			}
 			return nil
 		}
 		var dev *hidpp.Device
 		var devIdx byte = 1
 		if !*skipFlash {
-			path, idx, err := selectDevice(*devPath, *devIndex)
+			path, _, idx, err := selectDevice(*devPath, *devIndex)
 			if err != nil {
 				return err
 			}

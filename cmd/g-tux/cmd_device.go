@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"runtime"
 	"runtime/debug"
 
@@ -25,8 +24,8 @@ func cmdList(_ []string) error {
 		return err
 	}
 	if len(devices) == 0 {
-		fmt.Println("No supported Logitech G502 X / Lightspeed hidraw devices found.")
-		os.Exit(1)
+		fmt.Println("No supported Logitech G / Lightspeed hidraw devices found.")
+		return &exitError{code: 1}
 	}
 	missingPerms := false
 	for _, d := range devices {
@@ -67,7 +66,7 @@ func cmdProbe(args []string) error {
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, usbPID, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -92,6 +91,7 @@ func cmdProbe(args []string) error {
 
 	report := map[string]any{
 		"device":    path,
+		"usb_pid":   usbPID,
 		"dev_index": devIdx,
 		"protocol":  fmt.Sprintf("%d.%d", maj, min),
 		"features":  features,
@@ -110,7 +110,7 @@ func cmdProbe(args []string) error {
 			wpid = hidpp.WirelessPID(fw)
 		}
 	}
-	spec := devices.Lookup(devName, "", wpid, 0)
+	spec := devices.Lookup(devName, usbPID, wpid, 0)
 	report["model"] = spec.Name
 	if idx, ok := byID[0x1004]; ok {
 		if b, err := dev.GetBattery(devIdx, idx); err == nil {
@@ -132,9 +132,11 @@ func cmdProbe(args []string) error {
 		if ob, err := dev.GetOnboardInfo(devIdx, idx); err == nil {
 			report["onboard_profiles"] = ob
 		}
-		if raw, err := profiles.ReadSector(dev, devIdx, idx, 1, 255); err == nil {
-			if prof, err := profiles.ParseProfileSector(raw, 1); err == nil {
-				report["profile_1"] = prof
+		if desc, layout, err := resolveProfileLayout(dev, devIdx, idx, usbPID); err == nil {
+			if raw, err := profiles.ReadSector(dev, devIdx, idx, 1, desc.SectorSize); err == nil {
+				if prof, err := profiles.ParseProfileSectorWithLayout(raw, 1, layout); err == nil {
+					report["profile_1"] = prof
+				}
 			}
 		}
 	}
@@ -157,7 +159,7 @@ func cmdProbe(args []string) error {
 		fmt.Printf("DPI:      %d (default=%d)\n", d.CurrentDPI, d.DefaultDPI)
 	}
 	if z, ok := report["rgb_zones"]; ok {
-		fmt.Printf("RGB Zones (0x8081): %v\n", z)
+		fmt.Printf("RGB Zones (%v): %v\n", report["rgb_backend"], z)
 	}
 	fmt.Printf("\nFeatures (%d):\n", len(features))
 	for _, f := range features {
@@ -172,7 +174,7 @@ func cmdBattery(args []string) error {
 	devIndex := fs.Int("dev-index", -1, "HID++ device index")
 	_ = fs.Parse(args)
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, _, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -203,7 +205,7 @@ func cmdDPI(args []string) error {
 	devIndex := fs.Int("dev-index", -1, "HID++ device index")
 	_ = fs.Parse(args)
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, _, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -241,7 +243,7 @@ func cmdRGB(args []string) error {
 	devIndex := fs.Int("dev-index", -1, "HID++ device index")
 	_ = fs.Parse(args[1:])
 
-	path, devIdx, err := selectDevice(*devPath, *devIndex)
+	path, _, devIdx, err := selectDevice(*devPath, *devIndex)
 	if err != nil {
 		return err
 	}
@@ -289,7 +291,7 @@ func cmdApply(args []string) error {
 	if cfg.Daemon.DevIndex != nil {
 		devIdxArg = *cfg.Daemon.DevIndex
 	}
-	path, devIdx, err := selectDevice(cfg.Daemon.Device, devIdxArg)
+	path, _, devIdx, err := selectDevice(cfg.Daemon.Device, devIdxArg)
 	if err != nil {
 		return err
 	}

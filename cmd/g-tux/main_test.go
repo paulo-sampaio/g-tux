@@ -154,3 +154,10 @@ func TestInstallAndUninstallInTempDir(t *testing.T) {
 		t.Fatal("expected config to be preserved after uninstall")
 	}
 }
+
+func TestExitError(t *testing.T) {
+	err := error(&exitError{code: 1, msg: "confirmation required"})
+	if err.Error() != "confirmation required" {
+		t.Fatalf("unexpected Error(): %q", err.Error())
+	}
+}
