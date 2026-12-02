@@ -3,16 +3,17 @@
 package daemon
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/paulo-sampaio/g-tux/internal/config"
+	"github.com/paulo-sampaio/g-tux/internal/devices"
 	"github.com/paulo-sampaio/g-tux/internal/hidpp"
 	"github.com/paulo-sampaio/g-tux/internal/rgb"
 )
@@ -34,6 +35,7 @@ type connection struct {
 	path     string
 	dev      *hidpp.Device
 	devIdx   byte
+	spec     devices.DeviceSpec
 	ctrl     rgb.Backend
 	zones    []int
 	feat1004 *byte
@@ -42,7 +44,7 @@ type connection struct {
 }
 
 func openConnection(cfg config.AppConfig, onEvent hidpp.EventHandler) (*connection, error) {
-	devices, err := hidpp.DiscoverDevices("", "")
+	hidrawList, err := hidpp.DiscoverDevices("", "")
 	if err != nil {
 		return nil, err
 	}
@@ -50,18 +52,18 @@ func openConnection(cfg config.AppConfig, onEvent hidpp.EventHandler) (*connecti
 	var path, pid string
 	if cfg.Daemon.Device != "" {
 		path = cfg.Daemon.Device
-		for _, d := range devices {
+		for _, d := range hidrawList {
 			if d.Path == path {
 				pid = d.PID
 				break
 			}
 		}
 	} else {
-		if len(devices) == 0 {
+		if len(hidrawList) == 0 {
 			return nil, fmt.Errorf("no supported Logitech hidraw device found")
 		}
-		path = devices[0].Path
-		pid = devices[0].PID
+		path = hidrawList[0].Path
+		pid = hidrawList[0].PID
 	}
 
 	devIdx := byte(1)
@@ -101,16 +103,71 @@ func openConnection(cfg config.AppConfig, onEvent hidpp.EventHandler) (*connecti
 		return nil, err
 	}
 
+	var devName string
+	var wpid uint16
+	if f0005, err := dev.GetFeature(devIdx, 0x0005); err == nil && f0005 != nil {
+		devName, _ = dev.GetDeviceName(devIdx, f0005.Index)
+	}
+	if f0003, err := dev.GetFeature(devIdx, 0x0003); err == nil && f0003 != nil {
+		if fw, err := dev.GetFirmwareInfo(devIdx, f0003.Index); err == nil {
+			wpid = hidpp.WirelessPID(fw)
+		}
+	}
+	spec := devices.Lookup(devName, pid, wpid, 0)
+
 	return &connection{
 		path:     path,
 		dev:      dev,
 		devIdx:   devIdx,
+		spec:     spec,
 		ctrl:     ctrl,
 		zones:    zones,
 		feat1004: f1004Ptr,
 		feat8100: f8100Ptr,
 		feat8110: f8110Ptr,
 	}, nil
+}
+
+func sleepContext(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func deviceConfigChanged(prev, next config.DaemonConfig) bool {
+	if prev.Device != next.Device {
+		return true
+	}
+	if (prev.DevIndex == nil) != (next.DevIndex == nil) {
+		return true
+	}
+	if prev.DevIndex != nil && *prev.DevIndex != *next.DevIndex {
+		return true
+	}
+	return false
+}
+
+func cleanupConnection(conn *connection, wasActive, spyEnabled bool, logger *log.Logger) {
+	if conn == nil {
+		return
+	}
+	if spyEnabled {
+		_ = syncButtonSpy(conn, false, spyEnabled, logger)
+	}
+	if wasActive && conn.ctrl != nil {
+		conn.ctrl.ReleaseSwControl()
+	}
+	if conn.dev != nil {
+		_ = conn.dev.Close()
+	}
 }
 
 func syncButtonSpy(conn *connection, wantSpy, spyEnabled bool, logger *log.Logger) bool {
@@ -153,16 +210,8 @@ func fmtOptInt(p *int) string {
 // Run runs the live RGB daemon until SIGINT or SIGTERM.
 func Run(configPath string, debug bool) error {
 	logger := log.New(os.Stderr, "", log.LstdFlags)
-	var running atomic.Bool
-	running.Store(true)
-
-	sigCh := make(chan os.Signal, 2)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		sig := <-sigCh
-		logger.Printf("[INFO] Received %s, shutting down...", sig)
-		running.Store(false)
-	}()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	cfg := config.Default()
 	var lastMtime *time.Time
@@ -234,16 +283,11 @@ func Run(configPath string, debug bool) error {
 	}
 
 	defer func() {
-		if conn != nil {
-			if spyEnabled {
-				_ = syncButtonSpy(conn, false, spyEnabled, logger)
-			}
-			_ = conn.dev.Close()
-		}
+		cleanupConnection(conn, wasActive, spyEnabled, logger)
 		logger.Printf("[INFO] Daemon stopped cleanly.")
 	}()
 
-	for running.Load() {
+	for ctx.Err() == nil {
 		// Hot-reload config on mtime change (throttled to every 2s)
 		if lastConfigCheck.IsZero() || time.Since(lastConfigCheck) >= 2*time.Second {
 			lastConfigCheck = time.Now()
@@ -254,6 +298,7 @@ func Run(configPath string, debug bool) error {
 					if err != nil {
 						logger.Printf("[WARNING] Config reload error for %s: %v", configPath, err)
 					} else {
+						prevDaemon := cfg.Daemon
 						cfg = loaded
 						lastMtime = &mt
 						staticApplied = false
@@ -264,6 +309,13 @@ func Run(configPath string, debug bool) error {
 						logger.Printf("[INFO] Reloaded config %s (mode=%s, brightness=%d%%, active_profiles=%v, trigger_bit=%s, fps=%d)",
 							configPath, cfg.RGB.Mode, cfg.RGB.Brightness, cfg.Daemon.ActiveProfiles,
 							fmtOptInt(cfg.RGB.Battery.TriggerButton), cfg.Daemon.FPS)
+						if conn != nil && deviceConfigChanged(prevDaemon, loaded.Daemon) {
+							logger.Printf("[INFO] Device override changed in config; reconnecting...")
+							cleanupConnection(conn, wasActive, spyEnabled, logger)
+							conn = nil
+							wasActive = false
+							spyEnabled = false
+						}
 					}
 				}
 			}
@@ -277,7 +329,7 @@ func Run(configPath string, debug bool) error {
 					logger.Printf("[WARNING] Waiting for Logitech mouse (%v)...", err)
 					waitingForDevice = true
 				}
-				time.Sleep(2 * time.Second)
+				sleepContext(ctx, 2*time.Second)
 				continue
 			}
 			conn = c
@@ -296,8 +348,8 @@ func Run(configPath string, debug bool) error {
 			lastCritical = nil
 			lastCharging = nil
 			waitingForDevice = false
-			logger.Printf("[INFO] Connected to %s (dev_idx=%d, rgb=%s, zones=%v, features: 0x1004=%s, 0x8100=%s, 0x8110=%s)",
-				conn.path, conn.devIdx, conn.ctrl.Name(), conn.zones,
+			logger.Printf("[INFO] Connected to %s (%s, dev_idx=%d, rgb=%s, zones=%v, features: 0x1004=%s, 0x8100=%s, 0x8110=%s)",
+				conn.path, conn.spec.Name, conn.devIdx, conn.ctrl.Name(), conn.zones,
 				fmtOptByte(conn.feat1004), fmtOptByte(conn.feat8100), fmtOptByte(conn.feat8110))
 		}
 
@@ -542,7 +594,7 @@ func Run(configPath string, debug bool) error {
 			wasActive = false
 			spyEnabled = false
 			waitingForDevice = true
-			time.Sleep(2 * time.Second)
+			sleepContext(ctx, 2*time.Second)
 		}
 	}
 	return nil
