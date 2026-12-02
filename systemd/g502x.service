@@ -1,0 +1,16 @@
+[Unit]
+Description=Logitech G502 X Plus RGB & Battery Daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=GOMAXPROCS=1
+Environment=GOMEMLIMIT=4MiB
+Environment=GOGC=20
+MemoryMax=16M
+ExecStart=%h/.local/bin/g502x daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
