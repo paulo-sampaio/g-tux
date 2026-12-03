@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Opt-in session D-Bus RGB override API (`io.github.paulo_sampaio.GTux.RGB1`) via `[dbus]` in `g-tux.conf`, supporting `SetSolid`, `SetBreathing`, `SetPerLED`, `SetOff`, `ClearOverride`, and `GetStatus` with TTL auto-revert and strict input validation.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

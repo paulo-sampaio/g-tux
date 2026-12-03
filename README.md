@@ -1,8 +1,8 @@
 # g-tux
 
-Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and systemd daemon for **Logitech G** mice on Linux.
+Lightweight, zero-CGo Go userspace driver, config-as-code CLI, and systemd daemon for **Logitech G** mice on Linux.
 
-- **Zero runtime dependencies**: single static `2.5 MiB` Go binary (`~4.6 MiB` RSS, `~0.1%–0.5%` CPU).
+- **Minimal dependencies**: single static Go binary (`CGO_ENABLED=0`, pure Go `godbus/dbus/v5` only for optional D-Bus).
 - **Config-as-code**: all RGB lighting, thumb-button triggers, and onboard button remaps live in `~/.config/g-tux/g-tux.conf` (TOML).
 - **Per-LED RGB (`0x8081`)**: `solid`, `per_led` (all 9 addressable zones), gamma-corrected `breathing`, `off`, and on-demand `battery` gauge (1 LED per 10%, red blink below 10%).
 - **Profile-aware daemon**: keep Profile 1 stock and auto-activate your settings when switching to Profile 2 (e.g. via the G9 button).
@@ -21,7 +21,7 @@ Lightweight, zero-dependency Go userspace driver, config-as-code CLI, and system
 ## Requirements
 
 - Linux kernel with `hidraw` (`/dev/hidraw*`)
-- **Build-time only**: Go 1.24+ (zero external Go modules)
+- **Build-time only**: Go 1.24+ (pure Go, `CGO_ENABLED=0`)
 
 ## Install
 
@@ -83,6 +83,31 @@ See [examples/g-tux.conf](examples/g-tux.conf) for a full commented template. Th
 - `active_profiles`: list of onboard profile slots (`1`–`5`) where daemon RGB is active (`[2]` keeps Profile 1 stock; `[]` = all profiles)
 - `battery_poll_seconds`: battery poll interval (default `60`)
 - `fps`: software breathing frame rate (`1`–`60`, default `30`)
+
+### `[dbus]` (optional session D-Bus API)
+
+Disabled by default. Enable in `~/.config/g-tux/g-tux.conf` to let local user programs apply **ephemeral** RGB overrides without modifying `g-tux.conf` or onboard flash:
+
+```toml
+[dbus]
+enabled = true
+allow_inactive_profile = false
+```
+
+- **Bus name**: `io.github.paulo_sampaio.GTux`
+- **Object path**: `/io/github/paulo_sampaio/GTux`
+- **Interface**: `io.github.paulo_sampaio.GTux.RGB1`
+
+Examples with `busctl` (pass `ttl_seconds = 0` for no expiry, or `> 0` up to `86400` to auto-revert):
+
+```bash
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 SetSolid syd "#ff0000" 80 10.0
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 SetBreathing sdyd "#00aaff" 3.0 80 0
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 SetPerLED asyd 2 "#ff0000" "#00ff00" 80 15.0
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 SetOff d 5.0
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 ClearOverride
+busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 GetStatus
+```
 
 ### `[profile.<1-5>.buttons]` & `[profile.<1-5>.gshift]`
 

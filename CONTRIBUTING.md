@@ -1,6 +1,6 @@
 # Contributing to g-tux
 
-Thank you for contributing! This project intentionally uses **zero external runtime or Go module dependencies** to stay tiny, fast, and easy to audit.
+Thank you for contributing! This project intentionally uses **minimal pure-Go dependencies** (`github.com/godbus/dbus/v5` only for the optional session D-Bus API) to stay tiny, fast, and easy to audit.
 
 ## Development Workflow
 
@@ -23,6 +23,7 @@ All pull requests must pass `gofmt -s -l .`, `go vet ./...`, and `go test -race 
 - `internal/config/` — Zero-dependency TOML parser for `~/.config/g-tux/g-tux.conf`
 - `internal/backup/` — Named JSON snapshot backup and restore
 - `internal/daemon/` — Profile-aware RGB and thumb-button event loop
+- `internal/dbusapi/` — Opt-in session D-Bus RGB override server (`godbus/dbus/v5`)
 
 See [docs/PROTOCOL.md](docs/PROTOCOL.md) for verified wire-level HID++ protocol notes.
 
