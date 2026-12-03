@@ -5,9 +5,9 @@ After=graphical-session.target
 [Service]
 Type=simple
 Environment=GOMAXPROCS=1
-Environment=GOMEMLIMIT=4MiB
+Environment=GOMEMLIMIT=8MiB
 Environment=GOGC=20
-MemoryMax=16M
+MemoryMax=24M
 ExecStart=%h/.local/bin/g-tux daemon
 Restart=on-failure
 RestartSec=3

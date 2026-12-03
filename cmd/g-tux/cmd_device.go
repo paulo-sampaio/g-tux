@@ -339,7 +339,7 @@ func cmdApply(args []string) error {
 func cmdDaemon(args []string) error {
 	runtime.GOMAXPROCS(1)
 	debug.SetGCPercent(20)
-	debug.SetMemoryLimit(4 << 20)
+	debug.SetMemoryLimit(8 << 20)
 
 	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultConfigPath(), "Config path")

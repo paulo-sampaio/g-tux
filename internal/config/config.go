@@ -46,6 +46,12 @@ type DaemonConfig struct {
 	DevIndex           *int
 }
 
+// DBusConfig holds [dbus] session-bus API settings.
+type DBusConfig struct {
+	Enabled              bool
+	AllowInactiveProfile bool
+}
+
 // ProfileRemapConfig holds onboard button remaps for a profile slot.
 type ProfileRemapConfig struct {
 	Buttons map[string]string
@@ -56,6 +62,7 @@ type ProfileRemapConfig struct {
 type AppConfig struct {
 	RGB      RGBConfig
 	Daemon   DaemonConfig
+	DBus     DBusConfig
 	Profiles map[int]ProfileRemapConfig
 }
 
@@ -282,7 +289,7 @@ func ParseConfigText(text string) (AppConfig, error) {
 		if secName == "" {
 			return AppConfig{}, fmt.Errorf("keys must be placed inside a [section]")
 		}
-		if secName != "rgb" && secName != "rgb.battery" && secName != "daemon" && !strings.HasPrefix(secName, "profile.") {
+		if secName != "rgb" && secName != "rgb.battery" && secName != "daemon" && secName != "dbus" && !strings.HasPrefix(secName, "profile.") {
 			return AppConfig{}, fmt.Errorf("unknown config section [%s]", secName)
 		}
 	}
@@ -483,6 +490,27 @@ func ParseConfigText(text string) (AppConfig, error) {
 				cfg.Daemon.DevIndex = &di
 			default:
 				return AppConfig{}, fmt.Errorf("unknown key [daemon].%s", key)
+			}
+		}
+	}
+
+	if dbusTbl := tables["dbus"]; dbusTbl != nil {
+		for key, rawVal := range dbusTbl {
+			switch key {
+			case "enabled":
+				v, ok := rawVal.(bool)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("dbus.enabled must be a boolean")
+				}
+				cfg.DBus.Enabled = v
+			case "allow_inactive_profile":
+				v, ok := rawVal.(bool)
+				if !ok {
+					return AppConfig{}, fmt.Errorf("dbus.allow_inactive_profile must be a boolean")
+				}
+				cfg.DBus.AllowInactiveProfile = v
+			default:
+				return AppConfig{}, fmt.Errorf("unknown key [dbus].%s", key)
 			}
 		}
 	}

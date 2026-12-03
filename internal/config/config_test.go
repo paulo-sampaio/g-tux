@@ -162,3 +162,31 @@ button6 = "mute"
 		}
 	}
 }
+
+func TestDBusConfigSection(t *testing.T) {
+	defCfg, err := ParseConfigText(DefaultConfigTOML)
+	if err != nil {
+		t.Fatalf("ParseConfigText(DefaultConfigTOML) failed: %v", err)
+	}
+	if defCfg.DBus.Enabled || defCfg.DBus.AllowInactiveProfile {
+		t.Fatalf("expected [dbus] disabled by default, got %+v", defCfg.DBus)
+	}
+
+	enabledCfg, err := ParseConfigText("[dbus]\nenabled = true\nallow_inactive_profile = true\n")
+	if err != nil {
+		t.Fatalf("ParseConfigText([dbus]) failed: %v", err)
+	}
+	if !enabledCfg.DBus.Enabled || !enabledCfg.DBus.AllowInactiveProfile {
+		t.Fatalf("expected [dbus] enabled and allow_inactive_profile=true, got %+v", enabledCfg.DBus)
+	}
+
+	for _, bad := range []string{
+		"[dbus]\nenabled = \"yes\"\n",
+		"[dbus]\nallow_inactive_profile = 1\n",
+		"[dbus]\nunknown_key = true\n",
+	} {
+		if _, err := ParseConfigText(bad); err == nil {
+			t.Fatalf("expected error for invalid [dbus] config:\n%s", bad)
+		}
+	}
+}

@@ -9,10 +9,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/paulo-sampaio/g-tux/internal/config"
+	"github.com/paulo-sampaio/g-tux/internal/dbusapi"
 	"github.com/paulo-sampaio/g-tux/internal/devices"
 	"github.com/paulo-sampaio/g-tux/internal/hidpp"
 	"github.com/paulo-sampaio/g-tux/internal/rgb"
@@ -170,6 +172,40 @@ func cleanupConnection(conn *connection, wasActive, spyEnabled bool, logger *log
 	}
 }
 
+func syncDBusServer(wantEnabled bool, srv *dbusapi.Server, onChange func(), logger *log.Logger) *dbusapi.Server {
+	if wantEnabled && srv == nil {
+		s, err := dbusapi.Start(onChange)
+		if err != nil {
+			logger.Printf("[WARNING] Failed to start session D-Bus API (%s): %v", dbusapi.BusName, err)
+			return nil
+		}
+		logger.Printf("[INFO] Exposed session D-Bus API at %s (%s)", dbusapi.BusName, dbusapi.ObjectPath)
+		return s
+	}
+	if !wantEnabled && srv != nil {
+		_ = srv.Close()
+		logger.Printf("[INFO] Stopped session D-Bus API")
+		return nil
+	}
+	return srv
+}
+
+func clampPollWait(base time.Duration, hasDBus bool, ovExpires, now time.Time) time.Duration {
+	if hasDBus && base > 200*time.Millisecond {
+		base = 200 * time.Millisecond
+	}
+	if !ovExpires.IsZero() {
+		rem := ovExpires.Sub(now)
+		if rem < 20*time.Millisecond {
+			rem = 20 * time.Millisecond
+		}
+		if rem < base {
+			base = rem
+		}
+	}
+	return base
+}
+
 func syncButtonSpy(conn *connection, wantSpy, spyEnabled bool, logger *log.Logger) bool {
 	if conn.feat8110 == nil || wantSpy == spyEnabled {
 		return spyEnabled
@@ -232,6 +268,10 @@ func Run(configPath string, debug bool) error {
 			configPath, cfg.RGB.Mode, cfg.RGB.Brightness, cfg.Daemon.ActiveProfiles)
 	}
 
+	var dbusDirty atomic.Bool
+	dbusSrv := syncDBusServer(cfg.DBus.Enabled, nil, func() { dbusDirty.Store(true) }, logger)
+	wasDBusOverride := false
+
 	var conn *connection
 	waitingForDevice := false
 
@@ -283,6 +323,9 @@ func Run(configPath string, debug bool) error {
 	}
 
 	defer func() {
+		if dbusSrv != nil {
+			_ = dbusSrv.Close()
+		}
 		cleanupConnection(conn, wasActive, spyEnabled, logger)
 		logger.Printf("[INFO] Daemon stopped cleanly.")
 	}()
@@ -309,6 +352,11 @@ func Run(configPath string, debug bool) error {
 						logger.Printf("[INFO] Reloaded config %s (mode=%s, brightness=%d%%, active_profiles=%v, trigger_bit=%s, fps=%d)",
 							configPath, cfg.RGB.Mode, cfg.RGB.Brightness, cfg.Daemon.ActiveProfiles,
 							fmtOptInt(cfg.RGB.Battery.TriggerButton), cfg.Daemon.FPS)
+						dbusSrv = syncDBusServer(cfg.DBus.Enabled, dbusSrv, func() { dbusDirty.Store(true) }, logger)
+						if dbusSrv != nil {
+							dbusSrv.Handler().Clear()
+						}
+						wasDBusOverride = false
 						if conn != nil && deviceConfigChanged(prevDaemon, loaded.Daemon) {
 							logger.Printf("[INFO] Device override changed in config; reconnecting...")
 							cleanupConnection(conn, wasActive, spyEnabled, logger)
@@ -354,6 +402,23 @@ func Run(configPath string, debug bool) error {
 		}
 
 		now := time.Now()
+		if dbusDirty.Swap(false) {
+			staticApplied = false
+			breathingLogged = false
+			lastBreathingRGB = nil
+		}
+		var ov dbusapi.Override
+		var ovActive bool
+		if dbusSrv != nil {
+			ov, ovActive = dbusSrv.Handler().CurrentOverride(now)
+			if wasDBusOverride && !ovActive {
+				staticApplied = false
+				breathingLogged = false
+				lastBreathingRGB = nil
+				logger.Printf("[INFO] D-Bus RGB override cleared/expired -> returning to config mode=%s", cfg.RGB.Mode)
+			}
+			wasDBusOverride = ovActive
+		}
 
 		err := func() error {
 			// Poll active onboard profile every 0.5s
@@ -381,7 +446,8 @@ func Run(configPath string, debug bool) error {
 				}
 			}
 
-			if !IsProfileActive(currentProfile, cfg.Daemon.ActiveProfiles) {
+			profileActive := IsProfileActive(currentProfile, cfg.Daemon.ActiveProfiles) || (ovActive && cfg.DBus.AllowInactiveProfile)
+			if !profileActive {
 				if wasActive {
 					spyEnabled = syncButtonSpy(conn, false, spyEnabled, logger)
 					conn.ctrl.ReleaseSwControl()
@@ -398,7 +464,22 @@ func Run(configPath string, debug bool) error {
 						fmtOptInt(currentProfile), cfg.Daemon.ActiveProfiles)
 					loggedInactiveOnStart = true
 				}
-				return conn.dev.PollEvents(500 * time.Millisecond)
+				if dbusSrv != nil {
+					ap := 0
+					if currentProfile != nil {
+						ap = *currentProfile
+					}
+					dbusSrv.Handler().SetStatus(dbusapi.Status{
+						Model:          conn.spec.Name,
+						ActiveProfile:  ap,
+						BatteryLevel:   battLevel,
+						ChargingState:  battStateName,
+						RGBMode:        cfg.RGB.Mode,
+						OverrideActive: ovActive,
+						Zones:          conn.zones,
+					})
+				}
+				return conn.dev.PollEvents(clampPollWait(500*time.Millisecond, dbusSrv != nil, ov.ExpiresAt, now))
 			}
 
 			if !wasActive {
@@ -418,6 +499,34 @@ func Run(configPath string, debug bool) error {
 
 			zones := conn.zones
 			mode := cfg.RGB.Mode
+			col := cfg.RGB.Color
+			leds := cfg.RGB.LEDs
+			brightness := cfg.RGB.Brightness
+			period := cfg.RGB.BreathingPeriodS
+			if ovActive {
+				mode = ov.Mode
+				col = ov.Color
+				leds = ov.LEDs
+				brightness = ov.Brightness
+				if ov.BreathingPeriodS > 0 {
+					period = ov.BreathingPeriodS
+				}
+			}
+			if dbusSrv != nil {
+				ap := 0
+				if currentProfile != nil {
+					ap = *currentProfile
+				}
+				dbusSrv.Handler().SetStatus(dbusapi.Status{
+					Model:          conn.spec.Name,
+					ActiveProfile:  ap,
+					BatteryLevel:   battLevel,
+					ChargingState:  battStateName,
+					RGBMode:        mode,
+					OverrideActive: ovActive,
+					Zones:          zones,
+				})
+			}
 			overlayActive := now.Before(batteryOverlayUntil)
 
 			needBattMonitor := mode == "battery" || overlayActive || cfg.RGB.Battery.AlwaysBlinkCritical
@@ -535,56 +644,56 @@ func Run(configPath string, debug bool) error {
 					staticApplied = true
 					logger.Printf("[INFO] Applied RGB mode=off to %d zones", len(zones))
 				}
-				return conn.dev.PollEvents(500 * time.Millisecond)
+				return conn.dev.PollEvents(clampPollWait(500*time.Millisecond, dbusSrv != nil, ov.ExpiresAt, now))
 
 			case "solid":
 				if !staticApplied {
-					col := rgb.ScaleColor(cfg.RGB.Color, float64(cfg.RGB.Brightness))
-					if err := conn.ctrl.ApplyUniformColor(zones, col, false); err != nil {
+					scaled := rgb.ScaleColor(col, float64(brightness))
+					if err := conn.ctrl.ApplyUniformColor(zones, scaled, false); err != nil {
 						return err
 					}
 					staticApplied = true
 					logger.Printf("[INFO] Applied RGB mode=solid color=%s brightness=%d%% to %d zones",
-						cfg.RGB.Color.Hex(), cfg.RGB.Brightness, len(zones))
+						col.Hex(), brightness, len(zones))
 				}
-				return conn.dev.PollEvents(500 * time.Millisecond)
+				return conn.dev.PollEvents(clampPollWait(500*time.Millisecond, dbusSrv != nil, ov.ExpiresAt, now))
 
 			case "per_led":
 				if !staticApplied {
-					frame := rgb.ComputePerLEDFrame(zones, cfg.RGB.LEDs, cfg.RGB.Brightness)
+					frame := rgb.ComputePerLEDFrame(zones, leds, brightness)
 					if err := conn.ctrl.ApplyFrame(frame, false); err != nil {
 						return err
 					}
 					staticApplied = true
 					logger.Printf("[INFO] Applied RGB mode=per_led (%d colors, brightness=%d%%) to %d zones",
-						len(cfg.RGB.LEDs), cfg.RGB.Brightness, len(zones))
+						len(leds), brightness, len(zones))
 				}
-				return conn.dev.PollEvents(500 * time.Millisecond)
+				return conn.dev.PollEvents(clampPollWait(500*time.Millisecond, dbusSrv != nil, ov.ExpiresAt, now))
 
 			case "breathing":
 				if !breathingLogged {
 					logger.Printf("[INFO] Started zero-alloc software breathing color=%s period=%.1fs brightness=%d%% fps=%d",
-						cfg.RGB.Color.Hex(), cfg.RGB.BreathingPeriodS, cfg.RGB.Brightness, cfg.Daemon.FPS)
+						col.Hex(), period, brightness, cfg.Daemon.FPS)
 					breathingLogged = true
 				}
 				frameDt := time.Second / time.Duration(cfg.Daemon.FPS)
 				nextTick := now.Add(frameDt)
-				phase := now.Sub(startTime).Seconds() / cfg.RGB.BreathingPeriodS
-				col := rgb.ComputeBreathingColor(cfg.RGB.Color, phase, cfg.RGB.Brightness, 2)
-				if lastBreathingRGB == nil || col != *lastBreathingRGB {
-					if err := conn.ctrl.ApplyUniformColor(zones, col, false); err != nil {
+				phase := now.Sub(startTime).Seconds() / period
+				bCol := rgb.ComputeBreathingColor(col, phase, brightness, 2)
+				if lastBreathingRGB == nil || bCol != *lastBreathingRGB {
+					if err := conn.ctrl.ApplyUniformColor(zones, bCol, false); err != nil {
 						return err
 					}
-					v := col
+					v := bCol
 					lastBreathingRGB = &v
 				}
 				if debug {
-					logger.Printf("[DEBUG] Breathing tick phase=%.2f rgb=%s", phase, col.Hex())
+					logger.Printf("[DEBUG] Breathing tick phase=%.2f rgb=%s", phase, bCol.Hex())
 				}
 				return conn.dev.PollEvents(time.Until(nextTick))
 			}
 
-			return conn.dev.PollEvents(500 * time.Millisecond)
+			return conn.dev.PollEvents(clampPollWait(500*time.Millisecond, dbusSrv != nil, ov.ExpiresAt, now))
 		}()
 
 		if err != nil {
