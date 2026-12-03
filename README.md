@@ -109,6 +109,12 @@ busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io
 busctl --user call io.github.paulo_sampaio.GTux /io/github/paulo_sampaio/GTux io.github.paulo_sampaio.GTux.RGB1 GetStatus
 ```
 
+Or run the zero-dependency Python example [examples/set_orange.py](examples/set_orange.py) to turn the mouse orange (`#ff6600`) for 10 seconds:
+
+```bash
+python3 examples/set_orange.py
+```
+
 ### `[profile.<1-5>.buttons]` & `[profile.<1-5>.gshift]`
 
 Physical button names:
